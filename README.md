@@ -8,7 +8,8 @@ Android only. Written in Kotlin with Jetpack Compose.
 
 - **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
 - **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
-- **Categories.** Top, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
+- **Categories.** Top, Near you, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
+- **News from your city.** On first launch the app asks for approximate location and matches it to the nearest of about 40 Indian cities. The city gets its own tab, and Top mixes in its two main local papers. If you say no, or the city isn't listed, pick one yourself from the Near you tab. Your location never leaves the phone; only the city's name is used.
 - **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
 - **Share.** Sends the headline and link to any app.
 - **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
@@ -28,16 +29,17 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 | Sports | The Hindu (Sport, Cricket), Indian Express |
 | World | The Hindu (International), Indian Express, Bloomberg (Politics), Reuters |
 | Science | The Hindu (Science, Health) |
-| मराठी | Loksatta (Latest, Maharashtra, Pune, Desh-Videsh, Arthasatta) |
+| Near you | The city's own Times of India, Hindustan Times and The Hindu pages where they exist (plus TV9 Marathi for Pune), and a Google News search for the city's name |
+| मराठी | TV9 Marathi, ABP Majha, Pudhari, Saam TV, Loksatta (through Google News) |
 | Entertainment | The Hindu, Indian Express |
 
-Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, so its stories come from a Google News search limited to reuters.com. Those cards show the headline only, and open the story through Google News.
+Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, and Loksatta turns away news-reader apps, so their stories come from Google News searches limited to their sites. Google News cards show the headline and the real publisher's name, and open the story through Google News.
 
 ### Feed check
 
-The **Feed check** workflow loads every feed in `Feeds.kt` and lists which ones work. It runs when `Feeds.kt` changes, every Monday, and on demand from the Actions tab. Indian Express and Loksatta often turn away GitHub's servers, so they can show as broken there while still loading on a phone.
+The **Feed check** workflow loads every feed in `Feeds.kt` and `Cities.kt` and lists which ones work. It runs when either file changes, every Monday, and on demand from the Actions tab. Indian Express often turns away GitHub's servers, so it can show as broken there while still loading on a phone.
 
-The feed list lives in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.kt). Add or swap a feed there and it shows up in the app. The app shows only what each feed publishes (headline, short description, picture) with the source's name, and every card links to the original article. All news content belongs to its publishers.
+The feed lists live in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.kt) and [`Cities.kt`](app/src/main/java/app/kshan/news/data/Cities.kt). Add or swap a feed there and it shows up in the app. The app shows only what each feed publishes (headline, short description, picture) with the source's name, and every card links to the original article. All news content belongs to its publishers.
 
 ## Get the app
 

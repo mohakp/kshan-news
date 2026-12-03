@@ -17,7 +17,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Fetches feeds, merges them into one list per category, and keeps a copy on disk for offline reading. */
+/** Fetches feeds, merges them into one list per feed set, and keeps a copy on disk for offline reading. */
 class NewsRepository(context: Context) {
 
     private val cacheDir = File(context.filesDir, "feeds").apply { mkdirs() }
@@ -33,9 +33,9 @@ class NewsRepository(context: Context) {
     private val fileLock = Mutex()
     private val parser = RssParser { Xml.newPullParser() }
 
-    /** The saved copy for [category], or null if there isn't one yet. */
-    suspend fun cached(category: Category): CachedFeed? = withContext(Dispatchers.IO) {
-        val file = fileFor(category)
+    /** The saved copy for [set], or null if there isn't one yet. */
+    suspend fun cached(set: FeedSet): CachedFeed? = withContext(Dispatchers.IO) {
+        val file = fileFor(set)
         if (!file.exists()) return@withContext null
         runCatching { json.decodeFromString(CachedFeed.serializer(), file.readText()) }.getOrNull()
             ?.let { feed ->
@@ -48,13 +48,14 @@ class NewsRepository(context: Context) {
     }
 
     /**
-     * Downloads every feed in [category] in parallel and saves the merged result.
+     * Downloads every feed in [set] in parallel and saves the merged result.
      * Throws only if every feed failed.
      */
-    suspend fun refresh(category: Category): CachedFeed = withContext(Dispatchers.IO) {
-        val previous = cached(category)?.articles?.associateBy { it.id }.orEmpty()
+    suspend fun refresh(set: FeedSet): CachedFeed = withContext(Dispatchers.IO) {
+        if (set.feeds.isEmpty()) throw IOException("Nothing to load")
+        val previous = cached(set)?.articles?.associateBy { it.id }.orEmpty()
         val results = coroutineScope {
-            category.feeds.map { feed ->
+            set.feeds.map { feed ->
                 async { runCatching { fetchFeed(feed) } }
             }.awaitAll()
         }
@@ -68,18 +69,20 @@ class NewsRepository(context: Context) {
         val articles = results.flatMap { it.getOrDefault(emptyList()) }
             .sortedByDescending { it.second.publishedAt.takeIf { t -> t > 0 } ?: now }
             .mapNotNull { (feed, item) ->
-                val title = TextUtils.cleanTitle(item.title, feed.source)
+                // Google News names each story's own publisher; show that, not "Google News".
+                val source = item.sourceName ?: feed.source
+                val title = TextUtils.cleanTitle(item.title, source)
                 val key = TextUtils.dedupeKey(title)
                 if (!seenLinks.add(item.link) || !seenTitles.add(key)) return@mapNotNull null
                 val id = item.link.hashCode().toUInt().toString(16)
                 val old = previous[id]
-                val summary = TextUtils.cleanSummary(title, TextUtils.summarize(item.description), feed.source)
+                val summary = TextUtils.cleanSummary(title, TextUtils.summarize(item.description), source)
                 Article(
                     id = id,
                     title = title,
                     summary = summary.ifBlank { old?.summary.orEmpty() },
                     link = item.link,
-                    source = feed.source,
+                    source = source,
                     imageUrl = item.imageUrl ?: old?.imageUrl,
                     publishedAt = item.publishedAt,
                     enriched = old?.enriched ?: false,
@@ -88,7 +91,7 @@ class NewsRepository(context: Context) {
             .take(MAX_ARTICLES)
 
         val result = CachedFeed(fetchedAt = now, articles = articles)
-        fileLock.withLock { save(category, result) }
+        fileLock.withLock { save(set, result) }
         result
     }
 
@@ -96,7 +99,7 @@ class NewsRepository(context: Context) {
      * Some feeds leave out the picture or give only a line of text. For those, read the
      * article page's own share image and description. Returns the updated article.
      */
-    suspend fun enrich(category: Category, article: Article): Article = withContext(Dispatchers.IO) {
+    suspend fun enrich(set: FeedSet, article: Article): Article = withContext(Dispatchers.IO) {
         if (article.enriched) return@withContext article
         // Google News links are redirects; their page would only give Google's own logo.
         val link = TextUtils.safeWebUrl(article.link)
@@ -127,8 +130,8 @@ class NewsRepository(context: Context) {
         }
         // Write the result back so it survives a restart.
         fileLock.withLock {
-            cached(category)?.let { feed ->
-                save(category, feed.copy(articles = feed.articles.map { if (it.id == updated.id) updated else it }))
+            cached(set)?.let { feed ->
+                save(set, feed.copy(articles = feed.articles.map { if (it.id == updated.id) updated else it }))
             }
         }
         updated
@@ -159,14 +162,14 @@ class NewsRepository(context: Context) {
         }
     }
 
-    private fun save(category: Category, feed: CachedFeed) {
-        val file = fileFor(category)
+    private fun save(set: FeedSet, feed: CachedFeed) {
+        val file = fileFor(set)
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(json.encodeToString(CachedFeed.serializer(), feed))
         tmp.renameTo(file)
     }
 
-    private fun fileFor(category: Category) = File(cacheDir, "${category.name.lowercase()}.json")
+    private fun fileFor(set: FeedSet) = File(cacheDir, "${set.key.replace(Regex("[^a-z0-9-]"), "_")}.json")
 
     companion object {
         private const val MAX_ARTICLES = 100

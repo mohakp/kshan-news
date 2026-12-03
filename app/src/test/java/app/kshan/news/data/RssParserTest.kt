@@ -110,4 +110,20 @@ class RssParserTest {
         val items = RssParser(maxItems = 80) { KXmlParser() }.parse("<rss><channel>$many</channel></rss>".byteInputStream())
         assertEquals(80, items.size)
     }
+
+    @Test
+    fun readsGoogleNewsPublisher() {
+        val xml = """
+            <rss version="2.0"><channel><item>
+              <title>Water cut in parts of Pune on Thursday - Pune Mirror</title>
+              <link>https://news.google.com/rss/articles/abc123</link>
+              <description>Water cut in parts of Pune on Thursday Pune Mirror</description>
+              <source url="https://punemirror.com">Pune Mirror</source>
+            </item></channel></rss>
+        """.trimIndent()
+        val item = parser.parse(xml.byteInputStream()).single()
+        assertEquals("Pune Mirror", item.sourceName)
+        assertEquals("Water cut in parts of Pune on Thursday", TextUtils.cleanTitle(item.title, item.sourceName!!))
+        assertNull(parser.parse(xml.replace(Regex("<source.*</source>"), "").byteInputStream()).single().sourceName)
+    }
 }

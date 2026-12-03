@@ -10,6 +10,8 @@ data class FeedItem(
     val description: String,
     val imageUrl: String?,
     val publishedAt: Long,
+    /** The publisher named in an RSS <source> tag, as Google News gives it. */
+    val sourceName: String? = null,
 )
 
 /**
@@ -34,6 +36,7 @@ class RssParser(
         var content = ""
         var date = ""
         var image: String? = null
+        var sourceName = ""
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -42,7 +45,7 @@ class RssParser(
                 XmlPullParser.START_TAG -> when {
                     name == "item" || name == "entry" -> {
                         inItem = true
-                        title = ""; link = ""; description = ""; content = ""; date = ""; image = null
+                        title = ""; link = ""; description = ""; content = ""; date = ""; image = null; sourceName = ""
                     }
                     !inItem -> Unit
                     name == "title" -> title = readText(parser)
@@ -60,6 +63,7 @@ class RssParser(
                         val text = readText(parser)
                         if (text.startsWith("http")) link = text
                     }
+                    name == "source" -> sourceName = TextUtils.cleanHtml(readText(parser))
                     name == "description" || name == "summary" -> description = readText(parser)
                     name == "content:encoded" || name == "content" -> content = readText(parser)
                     name == "pubdate" || name == "published" || name == "updated" ||
@@ -94,6 +98,7 @@ class RssParser(
                             description = TextUtils.cleanHtml(body),
                             imageUrl = image ?: TextUtils.firstImage(description) ?: TextUtils.firstImage(content),
                             publishedAt = TextUtils.parseDate(date),
+                            sourceName = sourceName.takeIf { it.isNotBlank() && it.length <= 60 },
                         )
                         if (items.size >= maxItems) return items
                     }

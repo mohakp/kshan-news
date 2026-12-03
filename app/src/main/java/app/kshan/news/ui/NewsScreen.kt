@@ -1,8 +1,11 @@
 package app.kshan.news.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.net.toUri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -17,11 +20,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +40,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -51,6 +61,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kshan.news.data.Article
 import app.kshan.news.data.Category
+import app.kshan.news.data.Cities
+import app.kshan.news.data.City
+import app.kshan.news.data.LocationFinder
 import app.kshan.news.data.TextUtils
 import app.kshan.news.ui.theme.Ink
 
@@ -59,6 +72,22 @@ import app.kshan.news.ui.theme.Ink
 fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val locationPrompt = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+        viewModel::onLocationPermission,
+    )
+    val useLocation = {
+        if (LocationFinder.hasPermission(context)) viewModel.onLocationPermission(true)
+        else locationPrompt.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+    // Ask once, on first launch, so Top can include news from the reader's city.
+    LaunchedEffect(Unit) {
+        if (!viewModel.askedForLocation && !LocationFinder.hasPermission(context)) {
+            viewModel.markAskedForLocation()
+            locationPrompt.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -73,6 +102,11 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                         )
                     },
                     actions = {
+                        if (state.category == Category.LOCAL && state.city != null) {
+                            IconButton(onClick = viewModel::showCityPicker) {
+                                Icon(Icons.Filled.LocationOn, contentDescription = "Change city")
+                            }
+                        }
                         IconButton(onClick = viewModel::refresh, enabled = !state.isRefreshing) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                         }
@@ -81,7 +115,11 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
-                CategoryRow(selected = state.category, onSelect = viewModel::selectCategory)
+                CategoryRow(
+                    selected = state.category,
+                    localLabel = state.city?.name ?: Category.LOCAL.label,
+                    onSelect = viewModel::selectCategory,
+                )
                 if (state.isRefreshing && state.articles.isNotEmpty()) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -106,6 +144,14 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                 .padding(padding)
         ) {
             when {
+                state.pickingCity -> CityPicker(
+                    current = state.city,
+                    note = state.locationNote,
+                    isLocating = state.isLocating,
+                    onUseLocation = useLocation,
+                    onPick = viewModel::chooseCity,
+                    onClose = viewModel::hideCityPicker,
+                )
                 state.articles.isNotEmpty() -> StoryPager(
                     articles = state.articles,
                     pagerKey = state.category,
@@ -126,7 +172,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
 }
 
 @Composable
-private fun CategoryRow(selected: Category, onSelect: (Category) -> Unit) {
+private fun CategoryRow(selected: Category, localLabel: String, onSelect: (Category) -> Unit) {
     val listState = rememberLazyListState()
     LazyRow(
         state = listState,
@@ -140,7 +186,7 @@ private fun CategoryRow(selected: Category, onSelect: (Category) -> Unit) {
             FilterChip(
                 selected = category == selected,
                 onClick = { onSelect(category) },
-                label = { Text(category.label) },
+                label = { Text(if (category == Category.LOCAL) localLabel else category.label) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -194,6 +240,64 @@ private fun StoryPager(
                 onShare = { onShare(article) },
                 showSwipeHint = page == 0,
             )
+        }
+    }
+}
+
+/** Lets the reader use their location or pick a city for Near you. */
+@Composable
+private fun CityPicker(
+    current: City?,
+    note: String?,
+    isLocating: Boolean,
+    onUseLocation: () -> Unit,
+    onPick: (City) -> Unit,
+    onClose: () -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 140.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "News from your city",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = note ?: "Kshan uses your approximate location only to pick the nearest city. It never leaves your phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(16.dp))
+                if (isLocating) {
+                    CircularProgressIndicator()
+                } else {
+                    Button(onClick = onUseLocation) { Text("Use my location") }
+                }
+                if (current != null) {
+                    TextButton(onClick = onClose) { Text("Keep ${current.name}") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Or pick a city",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(Cities.all.sortedBy { it.name }, key = { it.name }) { city ->
+            if (city == current) {
+                Button(onClick = { onPick(city) }) { Text(city.name, maxLines = 1) }
+            } else {
+                OutlinedButton(onClick = { onPick(city) }) { Text(city.name, maxLines = 1) }
+            }
         }
     }
 }

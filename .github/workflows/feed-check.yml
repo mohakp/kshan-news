@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - app/src/main/java/app/kshan/news/data/Feeds.kt
+      - app/src/main/java/app/kshan/news/data/Cities.kt
       - scripts/check-feeds.sh
   schedule:
     - cron: "30 3 * * 1" # Mondays 9:00 AM IST
