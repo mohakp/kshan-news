@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: "30 3 * * 1" # Mondays 9:00 AM IST
   workflow_dispatch:
+    inputs:
+      extra_urls:
+        description: "Extra URLs to check, separated by spaces"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -19,4 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check every news feed
+        env:
+          EXTRA_URLS: ${{ inputs.extra_urls }}
         run: ./scripts/check-feeds.sh

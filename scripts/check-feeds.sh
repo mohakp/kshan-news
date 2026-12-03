@@ -8,10 +8,19 @@ broken=0
 ok_list=""
 bad_list=""
 summary="| Feed | HTTP | Stories |\n|---|---|---|\n"
-for url in $(grep -oE 'Feed\("[^"]+", "[^"]+"\)' "$FEEDS_FILE" | sed -E 's/.*, "([^"]+)"\)/\1/'); do
+urls="$(grep -oE 'Feed\("[^"]+", "[^"]+"\)' "$FEEDS_FILE" | sed -E 's/.*, "([^"]+)"\)/\1/') ${EXTRA_URLS:-}"
+for url in $urls; do
   body=$(mktemp)
-  code=$(curl -sL -m 25 -A "$UA" -H "Accept: application/rss+xml, application/atom+xml, application/xml, text/xml, */*" -o "$body" -w '%{http_code}' "$url" || echo 000)
+  meta=$(curl -sL -m 25 -A "$UA" -H "Accept: application/rss+xml, application/atom+xml, application/xml, text/xml, */*" -o "$body" -w '%{http_code} %{content_type}' "$url" || echo "000 none")
+  code=${meta%% *}
+  ctype=${meta#* }
   count=$(grep -oE '<(item|entry)[ >]' "$body" | wc -l | tr -d ' ')
+  if [ "$count" = "0" ]; then
+    # Say what came back instead, and any feed the page itself points to.
+    alt=$(grep -oiE '<link[^>]+type="application/(rss|atom)\+xml"[^>]*>' "$body" | grep -oiE 'href="[^"]+"' | head -3 | tr '\n' ' ')
+    echo "       $url returned $ctype, $(wc -c < "$body") bytes; feed links on page: ${alt:-none}"
+    code="$code $ctype ${alt}"
+  fi
   rm -f "$body"
   summary+="| $url | $code | $count |\n"
   if [ "$code" = "200" ] && [ "$count" -gt 0 ]; then
