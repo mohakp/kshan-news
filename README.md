@@ -1,0 +1,94 @@
+# Kshan
+
+**Kshan** (क्षण, "a moment") is a small Android app that shows the news as short cards. Each card has one story: a picture, the headline, a summary of about 60 words and the source. Swipe up for the next story, tap a card to read the whole article on the publisher's site.
+
+Android only. Written in Kotlin with Jetpack Compose.
+
+## What it does
+
+- **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
+- **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
+- **Categories.** Top, India, Business, Tech, Sports, World, Science and Entertainment.
+- **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
+- **Share.** Sends the headline and link to any app.
+- **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
+- **Fills in gaps.** If a feed has no picture or only a one-line description, the app reads the article page's own share picture and description (its Open Graph tags).
+- **Dark theme** throughout.
+
+## Where the news comes from
+
+Public RSS feeds that Indian publishers offer for news readers. No API key, no account, no server of our own.
+
+| Category | Feeds |
+|---|---|
+| Top | The Hindu, Indian Express, Times of India, Hindustan Times, NDTV |
+| India | The Hindu (National), Indian Express (India) |
+| Business | The Hindu, Indian Express, Business Standard |
+| Tech | The Hindu (Technology, Gadgets), Indian Express |
+| Sports | The Hindu (Sport, Cricket), Indian Express |
+| World | The Hindu (International), Indian Express |
+| Science | The Hindu (Science, Health) |
+| Entertainment | The Hindu, Indian Express |
+
+The feed list lives in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.kt). Add or swap a feed there and it shows up in the app. The app shows only what each feed publishes (headline, short description, picture) with the source's name, and every card links to the original article. All news content belongs to its publishers.
+
+## Get the app
+
+Every push to `main` is built by GitHub Actions. The newest debug APK is attached to the **Latest debug build** pre-release on the Releases page. Download `kshan-debug.apk` on an Android phone (Android 8.0 or newer) and allow installs from your browser when asked.
+
+## Build it yourself
+
+You need Android Studio (Ladybug or newer) or JDK 17 with the Android SDK (API 35).
+
+```bash
+git clone <this repo's URL>
+cd <repo folder>
+./gradlew assembleDebug
+```
+
+The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected phone with:
+
+```bash
+./gradlew installDebug
+```
+
+Or open the folder in Android Studio and press **Run**.
+
+Run the unit tests (feed parsing, summaries, dates) with:
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+## How it's built
+
+| Part | Choice |
+|---|---|
+| Language and UI | Kotlin 2.1, Jetpack Compose, Material 3 |
+| Swiping | Compose `VerticalPager` |
+| Networking | OkHttp |
+| Feed parsing | Android's `XmlPullParser` (RSS 2.0 and Atom) |
+| Images | Coil |
+| Offline cache | JSON files per category (kotlinx.serialization) |
+| Opening articles | Chrome Custom Tabs |
+| Min / target Android | 8.0 (API 26) / 15 (API 35) |
+
+```
+app/src/main/java/app/kshan/news/
+├── MainActivity.kt
+├── data/
+│   ├── Article.kt         card model and saved-feed model
+│   ├── Feeds.kt           categories and their RSS feeds
+│   ├── RssParser.kt       RSS and Atom reader
+│   ├── TextUtils.kt       HTML cleanup, ~60-word summaries, dates
+│   └── NewsRepository.kt  downloads, merges, de-duplicates, caches
+└── ui/
+    ├── NewsViewModel.kt
+    ├── NewsScreen.kt      top bar, categories, pager
+    ├── NewsCard.kt        one story card
+    └── theme/Theme.kt     colours and type
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE). News text and pictures belong to their publishers.
