@@ -5,6 +5,8 @@ set -u
 FEEDS_FILE="app/src/main/java/app/kshan/news/data/Feeds.kt"
 UA="KshanNews/0.1 (Android; RSS reader)"
 broken=0
+ok_list=""
+bad_list=""
 summary="| Feed | HTTP | Stories |\n|---|---|---|\n"
 for url in $(grep -oE 'Feed\("[^"]+", "[^"]+"\)' "$FEEDS_FILE" | sed -E 's/.*, "([^"]+)"\)/\1/'); do
   body=$(mktemp)
@@ -13,12 +15,17 @@ for url in $(grep -oE 'Feed\("[^"]+", "[^"]+"\)' "$FEEDS_FILE" | sed -E 's/.*, "
   rm -f "$body"
   summary+="| $url | $code | $count |\n"
   if [ "$code" = "200" ] && [ "$count" -gt 0 ]; then
-    echo "::notice title=Feed OK::$url -> HTTP $code, $count stories"
+    echo "OK     $code $count $url"
+    ok_list+="$url ($count); "
   else
-    echo "::warning title=Feed broken::$url -> HTTP $code, $count stories"
+    echo "BROKEN $code $count $url"
+    bad_list+="$url (HTTP $code); "
     broken=$((broken + 1))
   fi
 done
+# One annotation each, since GitHub shows at most 10 per type per step.
+[ -n "$ok_list" ] && echo "::notice title=Feeds OK::$ok_list"
+[ -n "$bad_list" ] && echo "::warning title=Feeds broken::$bad_list"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf "$summary" >> "$GITHUB_STEP_SUMMARY"
 echo "$broken broken feed(s)"
 exit $(( broken > 0 ? 1 : 0 ))
