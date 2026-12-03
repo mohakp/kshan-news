@@ -8,7 +8,7 @@ Android only. Written in Kotlin with Jetpack Compose.
 
 - **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
 - **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
-- **Categories.** Top, India, Business, Tech, Sports, World, Science and Entertainment.
+- **Categories.** Top, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
 - **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
 - **Share.** Sends the headline and link to any app.
 - **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
@@ -21,14 +21,21 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 
 | Category | Feeds |
 |---|---|
-| Top | The Hindu, Indian Express, Times of India, Hindustan Times, NDTV |
+| Top | The Hindu, Indian Express, Times of India, Hindustan Times, NDTV, Moneycontrol |
 | India | The Hindu (National), Indian Express (India) |
-| Business | The Hindu, Indian Express, Business Standard |
-| Tech | The Hindu (Technology, Gadgets), Indian Express |
+| Business | The Hindu, Indian Express, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics) |
+| Tech | The Hindu (Technology, Gadgets), Indian Express, Bloomberg (Technology) |
 | Sports | The Hindu (Sport, Cricket), Indian Express |
-| World | The Hindu (International), Indian Express |
+| World | The Hindu (International), Indian Express, Bloomberg (Politics) |
 | Science | The Hindu (Science, Health) |
+| मराठी | Loksatta (Latest, Maharashtra, Pune, Desh-Videsh, Arthasatta) |
 | Entertainment | The Hindu, Indian Express |
+
+Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters isn't included because it stopped offering public RSS feeds in 2020.
+
+### Feed check
+
+The **Feed check** workflow loads every feed in `Feeds.kt` and lists which ones work. It runs when `Feeds.kt` changes, every Monday, and on demand from the Actions tab. Indian Express and Loksatta often turn away GitHub's servers, so they can show as broken there while still loading on a phone.
 
 The feed list lives in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.kt). Add or swap a feed there and it shows up in the app. The app shows only what each feed publishes (headline, short description, picture) with the source's name, and every card links to the original article. All news content belongs to its publishers.
 

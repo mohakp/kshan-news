@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks every feed listed in Feeds.kt and reports which ones load and how many stories each has.
-# Prints a GitHub Actions annotation per feed, and fails if any feed is broken.
+# Prints GitHub Actions annotations. It warns about broken feeds but doesn't fail the run,
+# because some publishers turn away GitHub's servers while still serving phones.
 set -u
 FEEDS_FILE="app/src/main/java/app/kshan/news/data/Feeds.kt"
 UA="KshanNews/0.1 (Android; RSS reader)"
@@ -37,4 +38,4 @@ done
 [ -n "$bad_list" ] && echo "::warning title=Feeds broken::$bad_list"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf "$summary" >> "$GITHUB_STEP_SUMMARY"
 echo "$broken broken feed(s)"
-exit $(( broken > 0 ? 1 : 0 ))
+exit 0

@@ -48,7 +48,6 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/technology/feed"),
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/gadgets/feeder/default.rss"),
-            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/technology.xml"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/technology/news.rss"),
         )
     ),
