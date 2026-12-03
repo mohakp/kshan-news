@@ -39,8 +39,12 @@ jobs:
       - name: Unit tests, lint and debug APK
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
+      - name: Lint findings
+        if: always()
+        run: cat app/build/reports/lint-results-debug.txt || true
+
       - name: Upload APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: kshan-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -55,7 +59,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: kshan-debug-apk
 

@@ -42,7 +42,7 @@ android {
         abortOnError = true
         warningsAsErrors = false
         textReport = true
-        textOutput = file("stdout")
+        textOutput = file("build/reports/lint-results-debug.txt")
         checkReleaseBuilds = false
     }
 }
