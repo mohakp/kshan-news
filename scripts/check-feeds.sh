@@ -22,16 +22,17 @@ for url in $urls; do
     echo "       $url returned $ctype, $(wc -c < "$body") bytes; feed links on page: ${alt:-none}"
     code="$code $ctype ${alt}"
   fi
-  rm -f "$body"
   summary+="| $url | $code | $count |\n"
   if [ "$code" = "200" ] && [ "$count" -gt 0 ]; then
-    echo "OK     $code $count $url"
+    title=$(sed -e 's/<!\[CDATA\[//g' -e 's/\]\]>//g' "$body" | grep -oE '<title>[^<]{1,80}' | head -1 | sed 's/<title>//')
+    echo "OK     $code $count $url ($title)"
     ok_list+="$url ($count); "
   else
     echo "BROKEN $code $count $url"
     bad_list+="$url (HTTP $code); "
     broken=$((broken + 1))
   fi
+  rm -f "$body"
 done
 # One annotation each, since GitHub shows at most 10 per type per step.
 [ -n "$ok_list" ] && echo "::notice title=Feeds OK::$ok_list"
