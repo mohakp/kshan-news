@@ -9,7 +9,7 @@ Android only. Written in Kotlin with Jetpack Compose.
 - **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
 - **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
 - **Categories.** Top, Near you, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
-- **News from your city.** On first launch the app asks for approximate location and matches it to the nearest of about 40 Indian cities. The city gets its own tab, and Top mixes in its two main local papers. If you say no, or the city isn't listed, pick one yourself from the Near you tab. Your location never leaves the phone; only the city's name is used.
+- **News from where you are.** On first launch the app asks for approximate location and names the town or suburb with Android's geocoder, so it works anywhere. That place gets its own tab with Google News for the town and its district, plus the local papers of a big city within 50 km. Top mixes in two of those papers. If you say no, type any town or pick one of about 40 cities. Kshan never stores or sends your coordinates; only the place's name goes into the news search.
 - **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
 - **Share.** Sends the headline and link to any app.
 - **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
@@ -29,7 +29,7 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 | Sports | The Hindu (Sport, Cricket), Indian Express |
 | World | The Hindu (International), Indian Express, Bloomberg (Politics), Reuters |
 | Science | The Hindu (Science, Health) |
-| Near you | The city's own Times of India, Hindustan Times and The Hindu pages where they exist (plus TV9 Marathi for Pune), and a Google News search for the city's name |
+| Near you | Google News searches for your town and its district, plus the nearest big city's own Times of India, Hindustan Times and The Hindu pages (and TV9 Marathi for Pune) |
 | मराठी | TV9 Marathi, ABP Majha, Pudhari, Saam TV, Loksatta (through Google News) |
 | Entertainment | The Hindu, Indian Express |
 

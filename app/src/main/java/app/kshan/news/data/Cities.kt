@@ -9,19 +9,32 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A city the app has local news for. [feeds] are publishers' own city feeds; every city
- * also gets a Google News search for its name, so smaller cities still have stories.
+ * A place to show local news for: one of the listed cities, or any town or suburb the
+ * phone's location (or the reader) names. [feeds] are publishers' own city feeds, borrowed
+ * from the nearest listed city; every place also gets a Google News search for its name,
+ * and for its wider district ([area]) when that differs, so small towns still have stories.
  */
 data class City(
     val name: String,
-    val lat: Double,
-    val lon: Double,
+    val lat: Double = Double.NaN,
+    val lon: Double = Double.NaN,
     val feeds: List<Feed> = emptyList(),
+    val area: String? = null,
 ) {
-    val key: String get() = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    /** A file-name-safe key for this place's saved stories. */
+    val key: String
+        get() {
+            val full = listOfNotNull(name, area).joinToString(" ")
+            val slug = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            val plain = slug.isNotEmpty() && full.all { it.code < 128 }
+            // Two places can share a name, and non-Latin names have no slug; the hash keeps them apart.
+            return if (plain && area == null) slug
+            else (slug.ifEmpty { "place" }) + "-" + full.lowercase(Locale.ROOT).hashCode().toUInt().toString(16)
+        }
 
-    /** Everything for the city's own tab. */
-    fun localFeeds(): List<Feed> = feeds + Feed("Google News", Cities.googleNewsSearch(name))
+    /** Everything for the place's own tab. */
+    fun localFeeds(): List<Feed> = feeds + listOfNotNull(name, area?.takeUnless { it.equals(name, ignoreCase = true) })
+        .map { Feed("Google News", Cities.googleNewsSearch(it)) }
 }
 
 /**
@@ -33,6 +46,11 @@ object Cities {
 
     /** How far from a listed city a location can be and still count as that city. */
     const val MAX_DISTANCE_KM = 120.0
+
+    /** How close a place must be to a listed city to share that city's newspapers. */
+    const val SAME_PAPERS_KM = 50.0
+
+    private const val MAX_NAME_LENGTH = 60
 
     val all: List<City> = listOf(
         City("Pune", 18.5204, 73.8567, listOf(
@@ -132,7 +150,38 @@ object Cities {
         City("Srinagar", 34.0837, 74.7973),
     )
 
-    fun byName(name: String?): City? = all.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    fun byName(name: String?): City? = all.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }
+
+    private fun cleanName(raw: String?): String? =
+        raw?.replace(Regex("[\\p{Cc}\"<>]"), "")?.trim()?.take(MAX_NAME_LENGTH)?.takeIf { it.isNotBlank() }
+
+    /**
+     * The place for a location the phone has named: [locality] (a town, city or suburb)
+     * inside [area] (its district). Listed cities keep all their feeds; anywhere else gets
+     * Google News for the place and its district, plus the papers of a listed city within
+     * [SAME_PAPERS_KM]. Without a name, falls back to the nearest listed city.
+     */
+    fun forPlace(locality: String?, area: String?, lat: Double, lon: Double): City? {
+        val cleanArea = cleanName(area)
+        val name = cleanName(locality) ?: cleanArea ?: return nearest(lat, lon)
+        byName(name)?.let { return it }
+        val near = nearest(lat, lon, SAME_PAPERS_KM)
+        // Districts are often named for their main city (Pune district, Beed district).
+        val paperCity = near ?: byName(cleanArea)
+        return City(
+            name = name,
+            lat = lat,
+            lon = lon,
+            feeds = paperCity?.feeds.orEmpty(),
+            area = cleanArea ?: near?.name,
+        )
+    }
+
+    /** A place the reader typed: a listed city if it is one, otherwise a news search for the name. */
+    fun forTyped(raw: String): City? {
+        val name = cleanName(raw) ?: return null
+        return byName(name) ?: City(name = name)
+    }
 
     /** The listed city closest to a location, or null if none is within [maxKm]. */
     fun nearest(lat: Double, lon: Double, maxKm: Double = MAX_DISTANCE_KM): City? {

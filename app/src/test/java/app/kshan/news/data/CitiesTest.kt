@@ -59,4 +59,47 @@ class CitiesTest {
         assertEquals("top", Category.TOP.feedSet(null).key)
         assertEquals(Category.MARATHI.feeds, Category.MARATHI.feedSet(pune).feeds)
     }
+
+    @Test
+    fun anySuburbGetsItsOwnNewsAndTheCityPapers() {
+        val place = Cities.forPlace("Hinjawadi", "Pune", 18.5913, 73.7389)!!
+        assertEquals("Hinjawadi", place.name)
+        assertEquals("Pune", place.area)
+        val pune = Cities.byName("Pune")!!
+        assertTrue(place.localFeeds().containsAll(pune.feeds))
+        val searches = place.localFeeds().filter { it.source == "Google News" }.map { it.url }
+        assertEquals(listOf(Cities.googleNewsSearch("Hinjawadi"), Cities.googleNewsSearch("Pune")), searches)
+        assertTrue(place.key.startsWith("hinjawadi-"))
+    }
+
+    @Test
+    fun smallTownFarFromListedCities() {
+        val place = Cities.forPlace("Ambejogai", "Beed", 18.7302, 76.3866)!!
+        assertEquals("Ambejogai", place.name)
+        assertEquals(emptyList<Feed>(), place.feeds)
+        assertEquals(2, place.localFeeds().size) // Ambejogai and Beed searches
+    }
+
+    @Test
+    fun listedCityByNameKeepsItsFeeds() {
+        assertEquals(Cities.byName("Mumbai"), Cities.forPlace("Mumbai", "Mumbai Suburban", 19.07, 72.87))
+        assertEquals("pune", Cities.forPlace("Pune", "Pune", 18.52, 73.85)!!.key)
+    }
+
+    @Test
+    fun noNameFallsBackToNearestCity() {
+        assertEquals("Pune", Cities.forPlace(null, " ", 18.5913, 73.7389)?.name)
+        assertNull(Cities.forPlace(null, null, 0.0, 0.0))
+    }
+
+    @Test
+    fun typedPlaces() {
+        assertEquals(Cities.byName("Nagpur"), Cities.forTyped("  nagpur "))
+        assertEquals("Lonavala", Cities.forTyped("Lonavala")!!.name)
+        assertEquals(1, Cities.forTyped("Lonavala")!!.localFeeds().size)
+        assertNull(Cities.forTyped("   "))
+        assertEquals("abc", Cities.forTyped("<abc>\"")!!.name)
+        val marathi = Cities.forTyped("\u092C\u0940\u0921")!! // बीड
+        assertTrue(marathi.key.matches(Regex("[a-z0-9-]+")))
+    }
 }

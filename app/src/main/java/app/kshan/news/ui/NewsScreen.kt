@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +54,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,6 +160,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                     isLocating = state.isLocating,
                     onUseLocation = useLocation,
                     onPick = viewModel::chooseCity,
+                    onType = viewModel::chooseTypedPlace,
                     onClose = viewModel::hideCityPicker,
                 )
                 state.articles.isNotEmpty() -> StoryPager(
@@ -252,8 +263,11 @@ private fun CityPicker(
     isLocating: Boolean,
     onUseLocation: () -> Unit,
     onPick: (City) -> Unit,
+    onType: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    val submit = { if (typed.isNotBlank()) onType(typed) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 140.dp),
         contentPadding = PaddingValues(16.dp),
@@ -270,7 +284,7 @@ private fun CityPicker(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = note ?: "Kshan uses your approximate location only to pick the nearest city. It never leaves your phone.",
+                    text = note ?: "Kshan uses your approximate location only to name the town you're in. It's never saved or sent; only the town's name is used to search for news.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -284,7 +298,24 @@ private fun CityPicker(
                 if (current != null) {
                     TextButton(onClick = onClose) { Text("Keep ${current.name}") }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { typed = it.take(60) },
+                        label = { Text("Or type a town or city") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = submit, enabled = typed.isNotBlank()) { Text("Show") }
+                }
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = "Or pick a city",
                     style = MaterialTheme.typography.labelLarge,

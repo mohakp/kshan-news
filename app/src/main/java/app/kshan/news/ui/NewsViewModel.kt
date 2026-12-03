@@ -42,12 +42,37 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = NewsRepository(application)
     private val prefs = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(NewsUiState(city = Cities.byName(prefs.getString(KEY_CITY, null))))
+    private val _state = MutableStateFlow(NewsUiState(city = savedCity()))
     val state: StateFlow<NewsUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
     private var locateJob: Job? = null
     private val enriching = HashSet<String>()
+
+    /** The place saved last time: a listed city, somewhere the location named, or a typed name. */
+    private fun savedCity(): City? {
+        val name = prefs.getString(KEY_CITY, null) ?: return null
+        val area = prefs.getString(KEY_AREA, null)
+        val lat = prefs.getString(KEY_LAT, null)?.toDoubleOrNull()
+        val lon = prefs.getString(KEY_LON, null)?.toDoubleOrNull()
+        return when {
+            lat != null && lon != null -> Cities.forPlace(name, area, lat, lon)
+            else -> Cities.forTyped(name)
+        }
+    }
+
+    private fun saveCity(city: City, from: String) = prefs.edit {
+        putString(KEY_CITY, city.name)
+        putString(KEY_CITY_FROM, from)
+        if (city.area != null) putString(KEY_AREA, city.area) else remove(KEY_AREA)
+        if (!city.lat.isNaN() && !city.lon.isNaN()) {
+            putString(KEY_LAT, city.lat.toString())
+            putString(KEY_LON, city.lon.toString())
+        } else {
+            remove(KEY_LAT)
+            remove(KEY_LON)
+        }
+    }
 
     /** Whether we've already asked for location once; we only ask on our own the first time. */
     val askedForLocation: Boolean get() = prefs.getBoolean(KEY_ASKED, false)
@@ -164,11 +189,13 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun chooseCity(city: City) {
-        prefs.edit {
-            putString(KEY_CITY, city.name)
-            putString(KEY_CITY_FROM, FROM_PICK)
-        }
+        saveCity(city, FROM_PICK)
         setCity(city)
+    }
+
+    /** A town or city the reader typed. */
+    fun chooseTypedPlace(name: String) {
+        Cities.forTyped(name)?.let(::chooseCity)
     }
 
     private fun locate(quiet: Boolean) {
@@ -177,16 +204,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(isLocating = true, locationNote = null) }
         locateJob = viewModelScope.launch {
             val location = LocationFinder.find(app)
-            val city = location?.let { Cities.nearest(it.latitude, it.longitude) }
+            val city = location?.let { LocationFinder.placeFor(app, it) }
             val note = when {
                 city != null -> null
-                !LocationFinder.isLocationOn(app) -> "Your phone's location is switched off. Turn it on, or pick your city below."
-                location == null -> "Couldn't find your location just now. Pick your city below."
-                else -> "There's no local news for where you are yet. Pick the nearest city below."
+                !LocationFinder.isLocationOn(app) -> "Your phone's location is switched off. Turn it on, or type or pick a place below."
+                location == null -> "Couldn't find your location just now. Type or pick a place below."
+                else -> "Couldn't name the place you're in. Type your town or pick a city below."
             }
             _state.update { it.copy(isLocating = false, locationNote = if (quiet) null else note) }
             if (city != null) {
-                prefs.edit { putString(KEY_CITY, city.name) }
+                saveCity(city, FROM_GPS)
                 if (city != _state.value.city) setCity(city) else _state.update { it.copy(pickingCity = false) }
             }
         }
@@ -205,6 +232,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         private const val STALE_AFTER_MS = 10 * 60 * 1000L
         private const val KEY_CITY = "city"
         private const val KEY_CITY_FROM = "city_from"
+        private const val KEY_AREA = "city_area"
+        private const val KEY_LAT = "city_lat"
+        private const val KEY_LON = "city_lon"
         private const val KEY_ASKED = "asked_location"
         private const val FROM_GPS = "location"
         private const val FROM_PICK = "picked"

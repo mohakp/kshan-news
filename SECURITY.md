@@ -9,7 +9,7 @@ If you find a security problem in Kshan, please report it privately through GitH
 - **Size limits.** A feed larger than 5 MB is refused, each feed is cut off at 80 stories, and only the first 150 KB of an article page is read when filling in a missing picture.
 - **No XML entity tricks.** Feeds that declare their own XML entities are refused, which blocks "billion laughs" expansion attacks. The parser never fetches external entities.
 - **No secrets.** The app uses public RSS feeds only: no API keys, accounts or tracking.
-- **Approximate location only, kept on the phone.** The app asks for coarse location, never precise, and only matches it to the nearest city in a built-in list. Coordinates aren't stored or sent anywhere; only the city's name goes into a news search. Saying no just means picking a city by hand.
+- **Approximate location only, kept on the phone.** The app asks for coarse location, never precise, and names the place with Android's own geocoder. Kshan doesn't send the coordinates to any news site; only the place's name goes into a news search. Saying no just means picking a city by hand.
 - **No backups of app data**, and the only exported screen is the launcher.
 
 ## Build and repository

@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,13 +14,17 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
- * Finds roughly where the phone is, using only approximate (network) location.
- * Nothing is sent anywhere: the result is only matched to a city in [Cities].
+ * Finds roughly where the phone is, using only approximate (network) location, and names
+ * the place with Android's own geocoder (the same service the phone's maps use). Kshan
+ * never stores or sends the coordinates; only the place's name goes into a news search.
  */
 object LocationFinder {
 
@@ -36,9 +42,50 @@ object LocationFinder {
         else runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)
     }
 
-    /** The nearest listed city, or null if there's no permission, no fix or no city close by. */
-    suspend fun findCity(context: Context): City? =
-        find(context)?.let { Cities.nearest(it.latitude, it.longitude) }
+    /**
+     * The place for [location]: its town or suburb and district from the geocoder, or the
+     * nearest listed city if the geocoder isn't available or doesn't answer.
+     */
+    suspend fun placeFor(context: Context, location: Location): City? {
+        val address = geocode(context, location.latitude, location.longitude)
+        return if (address != null) {
+            Cities.forPlace(
+                locality = address.locality ?: address.subLocality,
+                area = address.subAdminArea ?: address.adminArea,
+                lat = location.latitude,
+                lon = location.longitude,
+            )
+        } else {
+            Cities.nearest(location.latitude, location.longitude)
+        }
+    }
+
+    private suspend fun geocode(context: Context, lat: Double, lon: Double): Address? {
+        if (!Geocoder.isPresent()) return null
+        // English names, so the news search matches English-language papers.
+        val geocoder = Geocoder(context, Locale.ENGLISH)
+        return withTimeoutOrNull(WAIT_MS) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                suspendCancellableCoroutine { cont ->
+                    val listener = object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) {
+                            if (cont.isActive) cont.resume(addresses.firstOrNull())
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
+                    runCatching { geocoder.getFromLocation(lat, lon, 1, listener) }
+                        .onFailure { if (cont.isActive) cont.resume(null) }
+                }
+            } else {
+                withContext(Dispatchers.IO) {
+                    @Suppress("DEPRECATION")
+                    runCatching { geocoder.getFromLocation(lat, lon, 1)?.firstOrNull() }.getOrNull()
+                }
+            }
+        }
+    }
 
     @SuppressLint("MissingPermission") // checked at the top
     suspend fun find(context: Context): Location? {
