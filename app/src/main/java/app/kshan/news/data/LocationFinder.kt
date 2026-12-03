@@ -23,8 +23,8 @@ import kotlin.coroutines.resume
 
 /**
  * Finds roughly where the phone is, using only approximate (network) location, and names
- * the place with Android's own geocoder (the same service the phone's maps use). Kshan
- * never stores or sends the coordinates; only the place's name goes into a news search.
+ * the place with Android's own geocoder (the same service the phone's maps use). Only the
+ * place's name goes into a news search; the spot itself is kept only on the phone.
  */
 object LocationFinder {
 

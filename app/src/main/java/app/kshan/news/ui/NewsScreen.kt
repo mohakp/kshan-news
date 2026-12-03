@@ -284,7 +284,7 @@ private fun CityPicker(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = note ?: "Kshan uses your approximate location only to name the town you're in. It's never saved or sent; only the town's name is used to search for news.",
+                    text = note ?: "Kshan uses your approximate location only to name the town you're in. Only the town's name is used to search for news.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
