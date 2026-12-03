@@ -45,7 +45,7 @@ Every push to `main` is built by GitHub Actions. The newest debug APK is attache
 
 ## Build it yourself
 
-You need Android Studio (Ladybug or newer) or JDK 17 with the Android SDK (API 35).
+You need Android Studio (Ladybug or newer) or JDK 17 with the Android SDK (API 36).
 
 ```bash
 git clone <this repo's URL>
@@ -71,14 +71,14 @@ Run the unit tests (feed parsing, summaries, dates) with:
 
 | Part | Choice |
 |---|---|
-| Language and UI | Kotlin 2.1, Jetpack Compose, Material 3 |
+| Language and UI | Kotlin 2.2, Jetpack Compose, Material 3 |
 | Swiping | Compose `VerticalPager` |
 | Networking | OkHttp |
 | Feed parsing | Android's `XmlPullParser` (RSS 2.0 and Atom) |
 | Images | Coil |
 | Offline cache | JSON files per category (kotlinx.serialization) |
 | Opening articles | Chrome Custom Tabs |
-| Min / target Android | 8.0 (API 26) / 15 (API 35) |
+| Min / target Android | 8.0 (API 26) / 16 (API 36) |
 
 ```
 app/src/main/java/app/kshan/news/

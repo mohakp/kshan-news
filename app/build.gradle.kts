@@ -9,12 +9,12 @@ plugins {
 
 android {
     namespace = "app.kshan.news"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.kshan.news"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
     }
