@@ -41,7 +41,7 @@ The feed list lives in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.
 
 ## Get the app
 
-Every push to `main` is built by GitHub Actions. The newest debug APK is attached to the **Latest debug build** pre-release on the Releases page. Download `kshan-debug.apk` on an Android phone (Android 8.0 or newer) and allow installs from your browser when asked.
+Every push to `main` is built by GitHub Actions. The newest debug APK is attached to the **Latest debug build** pre-release on the Releases page, with a SHA-256 checksum beside it. Download `kshan-debug.apk` on an Android phone (Android 8.0 or newer) and allow installs from your browser when asked.
 
 ## Build it yourself
 
@@ -95,6 +95,10 @@ app/src/main/java/app/kshan/news/
     ├── NewsCard.kt        one story card
     └── theme/Theme.kt     colours and type
 ```
+
+## Security
+
+How the app guards against bad feed data, and how to report a problem: see [SECURITY.md](SECURITY.md).
 
 ## License
 

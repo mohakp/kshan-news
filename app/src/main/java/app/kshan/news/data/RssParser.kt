@@ -16,7 +16,10 @@ data class FeedItem(
  * Reads RSS 2.0 and Atom feeds with a pull parser.
  * The parser is passed in so unit tests can use a plain-Java one.
  */
-class RssParser(private val newParser: () -> XmlPullParser) {
+class RssParser(
+    private val maxItems: Int = 80,
+    private val newParser: () -> XmlPullParser,
+) {
 
     fun parse(input: InputStream): List<FeedItem> {
         val parser = newParser()
@@ -69,17 +72,17 @@ class RssParser(private val newParser: () -> XmlPullParser) {
                         val type = parser.getAttributeValue(null, "type")
                         val medium = parser.getAttributeValue(null, "medium")
                         val looksLikeImage = type == null || type.startsWith("image") || medium == "image"
-                        if (url != null && looksLikeImage && url.startsWith("http") &&
-                            (image == null || name == "media:content")
-                        ) {
-                            image = url
+                        val safe = TextUtils.safeWebUrl(url, upgradeToHttps = true)
+                        if (safe != null && looksLikeImage && (image == null || name == "media:content")) {
+                            image = safe
                         }
                     }
                 }
                 XmlPullParser.END_TAG -> if (name == "item" || name == "entry") {
                     inItem = false
                     val cleanTitle = TextUtils.cleanHtml(title)
-                    if (cleanTitle.isNotBlank() && link.isNotBlank()) {
+                    val safeLink = TextUtils.safeWebUrl(link)
+                    if (cleanTitle.isNotBlank() && safeLink != null) {
                         val body = if (TextUtils.wordCount(TextUtils.cleanHtml(description)) >= 12) {
                             description
                         } else {
@@ -87,11 +90,12 @@ class RssParser(private val newParser: () -> XmlPullParser) {
                         }
                         items += FeedItem(
                             title = cleanTitle,
-                            link = link.trim(),
+                            link = safeLink,
                             description = TextUtils.cleanHtml(body),
                             imageUrl = image ?: TextUtils.firstImage(description) ?: TextUtils.firstImage(content),
                             publishedAt = TextUtils.parseDate(date),
                         )
+                        if (items.size >= maxItems) return items
                     }
                 }
             }

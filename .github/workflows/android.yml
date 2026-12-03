@@ -6,42 +6,69 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read-only by default; only the release job below can write.
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      # Also checks that the Gradle wrapper jar is the genuine one.
+      - uses: gradle/actions/setup-gradle@v5
 
-      - name: Show Kotlin errors as annotations
-        run: echo "::add-matcher::.github/kotlin-problem-matcher.json"
+      - name: Show Kotlin and lint findings as annotations
+        run: |
+          echo "::add-matcher::.github/kotlin-problem-matcher.json"
+          echo "::add-matcher::.github/lint-problem-matcher.json"
 
-      - name: Unit tests and debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Unit tests, lint and debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: kshan-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+  release:
+    # Publishes the APK only for pushes to main, never for pull requests.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: kshan-debug-apk
 
       - name: Publish the latest debug APK as a pre-release
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk kshan-debug.apk
+          mv app-debug.apk kshan-debug.apk
+          sha256sum kshan-debug.apk | tee kshan-debug.apk.sha256
           gh release delete debug-latest --yes --cleanup-tag || true
-          gh release create debug-latest kshan-debug.apk \
+          gh release create debug-latest kshan-debug.apk kshan-debug.apk.sha256 \
+            --target "$GITHUB_SHA" \
             --prerelease \
             --title "Latest debug build" \
-            --notes "Debug APK built from ${GITHUB_SHA::7}. Install it on an Android phone (Android 8.0 or newer) after allowing installs from this source."
+            --notes "Debug APK built from ${GITHUB_SHA::7}. Install it on an Android phone (Android 8.0 or newer) after allowing installs from this source. kshan-debug.apk.sha256 holds its SHA-256 checksum."

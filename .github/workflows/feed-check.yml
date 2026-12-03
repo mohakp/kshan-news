@@ -21,8 +21,11 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Check every news feed
         env:
           EXTRA_URLS: ${{ inputs.extra_urls }}

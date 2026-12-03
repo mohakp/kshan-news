@@ -21,6 +21,28 @@ object TextUtils {
         "&rupee;" to "₹", "&bull;" to "•",
     )
 
+    private val ipLiteral = Regex("^\\[?[0-9a-fA-F:.]+]?$")
+
+    /**
+     * Returns [raw] only if it's a plain web address: http or https, a real host name,
+     * no user name or password, and not a bare IP address or local name (so a feed can't
+     * point the phone at its own network). With [upgradeToHttps], http becomes https,
+     * since the app refuses unencrypted connections.
+     */
+    fun safeWebUrl(raw: String?, upgradeToHttps: Boolean = false): String? {
+        val s = raw?.trim()?.replace(" ", "%20") ?: return null
+        if (s.isEmpty() || s.length > 2048) return null
+        val uri = runCatching { java.net.URI(s) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        if (uri.rawUserInfo != null) return null
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".localhost") ||
+            !host.contains('.') || ipLiteral.matches(host)
+        ) return null
+        return if (upgradeToHttps && scheme == "http") "https" + s.substring(4) else s
+    }
+
     /** Removes HTML tags and entities and collapses whitespace. */
     fun cleanHtml(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
@@ -141,8 +163,7 @@ object TextUtils {
     /** Reads the share image and description an article page declares for itself. */
     fun parseOpenGraph(html: String): Pair<String?, String?> {
         val image = (ogImage.find(html) ?: ogImageReversed.find(html))?.groupValues?.get(1)
-            ?.let { decodeEntities(it).trim() }
-            ?.takeIf { it.startsWith("http") }
+            ?.let { safeWebUrl(decodeEntities(it), upgradeToHttps = true) }
         val desc = (ogDesc.find(html) ?: ogDescReversed.find(html))?.groupValues?.get(1)
             ?.let { cleanHtml(it) }
             ?.takeIf { it.isNotBlank() }
@@ -154,6 +175,5 @@ object TextUtils {
     /** First picture inside an HTML description, if any. */
     fun firstImage(html: String?): String? =
         html?.let { imgSrc.find(it)?.groupValues?.get(1) }
-            ?.let { decodeEntities(it).trim() }
-            ?.takeIf { it.startsWith("http") }
+            ?.let { safeWebUrl(decodeEntities(it), upgradeToHttps = true) }
 }

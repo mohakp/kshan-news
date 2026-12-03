@@ -3,7 +3,7 @@ package app.kshan.news.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kshan.news.data.Article
 import app.kshan.news.data.Category
+import app.kshan.news.data.TextUtils
 import app.kshan.news.ui.theme.Ink
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -221,7 +222,8 @@ private fun EmptyState(
 }
 
 private fun openArticle(context: Context, url: String) {
-    val uri = Uri.parse(url)
+    // Only ever open plain web pages, never app links or local files a feed might slip in.
+    val uri = TextUtils.safeWebUrl(url)?.toUri() ?: return
     try {
         CustomTabsIntent.Builder()
             .setShowTitle(true)
@@ -236,6 +238,7 @@ private fun openArticle(context: Context, url: String) {
 }
 
 private fun shareArticle(context: Context, article: Article) {
+    if (TextUtils.safeWebUrl(article.link) == null) return
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, article.title)

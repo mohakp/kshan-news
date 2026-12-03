@@ -82,4 +82,32 @@ class RssParserTest {
         assertEquals("https://example.com/g", items[0].link)
         assertNull(items[0].imageUrl)
     }
+
+    @Test
+    fun dropsItemsWithUnsafeLinksAndImages() {
+        val xml = """
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
+              <item><title>Bad link</title><link>javascript:alert(1)</link></item>
+              <item>
+                <title>Bad image</title><link>https://example.com/ok</link>
+                <media:content url="file:///sdcard/secret.png" medium="image"/>
+              </item>
+              <item>
+                <title>Plain http image</title><link>https://example.com/ok2</link>
+                <enclosure url="http://img.example.com/p.jpg" type="image/jpeg"/>
+              </item>
+            </channel></rss>
+        """.trimIndent()
+        val items = parser.parse(xml.byteInputStream())
+        assertEquals(listOf("Bad image", "Plain http image"), items.map { it.title })
+        assertNull(items[0].imageUrl)
+        assertEquals("https://img.example.com/p.jpg", items[1].imageUrl)
+    }
+
+    @Test
+    fun stopsAtMaxItems() {
+        val many = (1..200).joinToString("") { "<item><title>T$it</title><link>https://example.com/$it</link></item>" }
+        val items = RssParser(maxItems = 80) { KXmlParser() }.parse("<rss><channel>$many</channel></rss>".byteInputStream())
+        assertEquals(80, items.size)
+    }
 }

@@ -97,4 +97,34 @@ class TextUtilsTest {
         val real = "Brent crude rose 2% on Wednesday as traders weighed fresh supply cuts."
         assertEquals(real, TextUtils.cleanSummary(title, real, "Reuters"))
     }
+
+    @Test
+    fun safeWebUrl_allowsOnlyPlainWebAddresses() {
+        assertEquals("https://example.com/a", TextUtils.safeWebUrl(" https://example.com/a "))
+        assertEquals("http://example.com/a", TextUtils.safeWebUrl("http://example.com/a"))
+        assertEquals("https://example.com/a.jpg", TextUtils.safeWebUrl("http://example.com/a.jpg", upgradeToHttps = true))
+        assertEquals("https://example.com/a%20b.jpg", TextUtils.safeWebUrl("https://example.com/a b.jpg"))
+        for (bad in listOf(
+            "javascript:alert(1)",
+            "intent://scan/#Intent;scheme=zxing;end",
+            "file:///data/data/app.kshan.news/files/feeds/top.json",
+            "content://contacts/people",
+            "https://user:pass@example.com/",
+            "https://localhost/x",
+            "https://192.168.1.1/admin",
+            "https://[::1]/x",
+            "https://printer.local/",
+            "https://intranet/",
+            "",
+            null,
+        )) {
+            assertEquals("should reject $bad", null, TextUtils.safeWebUrl(bad))
+        }
+    }
+
+    @Test
+    fun parseOpenGraph_rejectsNonWebImages() {
+        val html = """<meta property="og:image" content="file:///sdcard/x.png">"""
+        assertEquals(null, TextUtils.parseOpenGraph(html).first)
+    }
 }

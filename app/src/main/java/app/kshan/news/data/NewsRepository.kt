@@ -26,6 +26,7 @@ class NewsRepository(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 20L * 1024 * 1024))
+        .followSslRedirects(false) // never follow an https link down to plain http
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -37,6 +38,13 @@ class NewsRepository(context: Context) {
         val file = fileFor(category)
         if (!file.exists()) return@withContext null
         runCatching { json.decodeFromString(CachedFeed.serializer(), file.readText()) }.getOrNull()
+            ?.let { feed ->
+                // Re-check saved addresses, in case they were saved by an older version.
+                feed.copy(articles = feed.articles.mapNotNull { a ->
+                    val link = TextUtils.safeWebUrl(a.link) ?: return@mapNotNull null
+                    a.copy(link = link, imageUrl = TextUtils.safeWebUrl(a.imageUrl, upgradeToHttps = true))
+                })
+            }
     }
 
     /**
@@ -91,13 +99,14 @@ class NewsRepository(context: Context) {
     suspend fun enrich(category: Category, article: Article): Article = withContext(Dispatchers.IO) {
         if (article.enriched) return@withContext article
         // Google News links are redirects; their page would only give Google's own logo.
-        if (article.link.contains("://news.google.com/")) return@withContext article.copy(enriched = true)
+        val link = TextUtils.safeWebUrl(article.link)
+        if (link == null || link.contains("://news.google.com/")) return@withContext article.copy(enriched = true)
         val needsImage = article.imageUrl == null
         val needsText = TextUtils.wordCount(article.summary) < 25
         var updated = article.copy(enriched = true)
         if (needsImage || needsText) {
             runCatching {
-                val request = Request.Builder().url(article.link).header("User-Agent", USER_AGENT).build()
+                val request = Request.Builder().url(link).header("User-Agent", USER_AGENT).build()
                 client.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
                         // The <head> is near the top; don't download whole pages.
@@ -134,7 +143,19 @@ class NewsRepository(context: Context) {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} from ${feed.source}")
             val body = response.body ?: throw IOException("Empty response from ${feed.source}")
-            return body.byteStream().use { stream -> parser.parse(stream) }.map { feed to it }
+            val bytes = body.source().use { src ->
+                // Refuse oversized responses instead of filling the phone's memory.
+                src.request(MAX_FEED_BYTES + 1)
+                if (src.buffer.size > MAX_FEED_BYTES) throw IOException("${feed.source} feed is too large")
+                src.buffer.readByteArray()
+            }
+            // Feeds never need their own entity definitions; refusing them blocks
+            // "billion laughs" style expansion attacks.
+            val head = String(bytes, 0, minOf(bytes.size, 8192), Charsets.ISO_8859_1)
+            if (head.contains("<!ENTITY", ignoreCase = true)) {
+                throw IOException("${feed.source} feed declares entities; refused")
+            }
+            return parser.parse(bytes.inputStream()).map { feed to it }
         }
     }
 
@@ -150,6 +171,7 @@ class NewsRepository(context: Context) {
     companion object {
         private const val MAX_ARTICLES = 100
         private const val HEAD_BYTES = 150_000L
+        private const val MAX_FEED_BYTES = 5L * 1024 * 1024
         private const val USER_AGENT = "KshanNews/0.1 (Android; RSS reader)"
     }
 }
