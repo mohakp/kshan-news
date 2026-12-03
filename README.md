@@ -43,6 +43,8 @@ The feed list lives in [`Feeds.kt`](app/src/main/java/app/kshan/news/data/Feeds.
 
 Every push to `main` is built by GitHub Actions. The newest debug APK is attached to the **Latest debug build** pre-release on the Releases page, with a SHA-256 checksum beside it. Download `kshan-debug.apk` on an Android phone (Android 8.0 or newer) and allow installs from your browser when asked.
 
+Each build is signed with the same key, kept in the `KSHAN_DEBUG_KEYSTORE` Actions secret (a base64 PKCS12 file, alias `kshandebug`), so a new APK installs over the old one. CI checks the signature on every build. If the secret is missing, the build still works but gets a one-off key and warns about it.
+
 ## Build it yourself
 
 You need Android Studio (Ladybug or newer) or JDK 17 with the Android SDK (API 36).

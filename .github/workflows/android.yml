@@ -36,12 +36,34 @@ jobs:
           echo "::add-matcher::.github/kotlin-problem-matcher.json"
           echo "::add-matcher::.github/lint-problem-matcher.json"
 
+      - name: Load the shared signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KSHAN_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kshan-debug.p12"
+            {
+              echo "KSHAN_KEYSTORE_FILE=$RUNNER_TEMP/kshan-debug.p12"
+              echo "KSHAN_KEYSTORE_PASSWORD=kshan-debug"
+              echo "KSHAN_KEY_ALIAS=kshandebug"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::The KSHAN_DEBUG_KEYSTORE secret isn't set, so this APK has a one-off key and won't install over an earlier one."
+          fi
+
       - name: Unit tests, lint and debug APK
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
       - name: Lint findings
         if: always()
         run: cat app/build/reports/lint-results-debug.txt || true
+
+      - name: Check the APK's signing key
+        if: env.KSHAN_KEYSTORE_FILE != ''
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee certs.txt
+          grep -q "SHA-256 digest: 73e7b3f58f734e90cdf80f0112e6ded6a6a7cced3005347f6394347a1698fc8b" certs.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v6

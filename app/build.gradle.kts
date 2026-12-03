@@ -7,6 +7,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// CI signs debug APKs with one shared key, decoded from the KSHAN_DEBUG_KEYSTORE
+// secret, so each new APK installs over the last. Without it (local builds,
+// forks) Android's usual per-machine debug key is used.
+val sharedDebugKeystore = System.getenv("KSHAN_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+
 android {
     namespace = "app.kshan.news"
     compileSdk = 36
@@ -15,11 +20,28 @@ android {
         applicationId = "app.kshan.news"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // CI numbers each build so a new APK always installs as an update.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (sharedDebugKeystore != null) {
+            create("sharedDebug") {
+                storeFile = sharedDebugKeystore
+                storePassword = System.getenv("KSHAN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KSHAN_KEY_ALIAS")
+                keyPassword = System.getenv("KSHAN_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (sharedDebugKeystore != null) {
+                signingConfig = signingConfigs.getByName("sharedDebug")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -17,3 +17,4 @@ If you find a security problem in Kshan, please report it privately through GitH
 - The checkout doesn't keep its token, and the Gradle wrapper jar is verified on every build.
 - Dependabot opens weekly updates for Gradle dependencies and GitHub Actions.
 - Each published APK comes with a SHA-256 checksum file.
+- Debug APKs are signed with a key that lives only in an Actions secret, never in the repo. CI checks that every published APK carries exactly that key.
