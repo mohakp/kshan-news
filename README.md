@@ -23,15 +23,15 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 |---|---|
 | Top | The Hindu, Indian Express, Times of India, Hindustan Times, NDTV, Moneycontrol |
 | India | The Hindu (National), Indian Express (India) |
-| Business | The Hindu, Indian Express, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics) |
+| Business | The Hindu, Indian Express, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics), Reuters |
 | Tech | The Hindu (Technology, Gadgets), Indian Express, Bloomberg (Technology) |
 | Sports | The Hindu (Sport, Cricket), Indian Express |
-| World | The Hindu (International), Indian Express, Bloomberg (Politics) |
+| World | The Hindu (International), Indian Express, Bloomberg (Politics), Reuters |
 | Science | The Hindu (Science, Health) |
 | मराठी | Loksatta (Latest, Maharashtra, Pune, Desh-Videsh, Arthasatta) |
 | Entertainment | The Hindu, Indian Express |
 
-Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters isn't included because it stopped offering public RSS feeds in 2020.
+Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, so its stories come from a Google News search limited to reuters.com. Those cards show the headline only, and open the story through Google News.
 
 ### Feed check
 

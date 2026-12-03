@@ -61,6 +61,21 @@ object TextUtils {
         return cut.trimEnd(',', ';', ':', '-', '–', '—') + "…"
     }
 
+    /** Drops a trailing " - Source" that aggregator feeds add to headlines. */
+    fun cleanTitle(title: String, source: String): String =
+        title.removeSuffix(" - $source").removeSuffix(" | $source").trim()
+
+    /**
+     * Some feeds (Google News, for one) put only the headline and source name in the
+     * description. That's no summary, so return "" and let the card say "tap to read".
+     */
+    fun cleanSummary(title: String, summary: String, source: String): String {
+        val s = dedupeKey(summary.replace(source, ""))
+        val t = dedupeKey(title)
+        if (s.isEmpty() || s == t || (t.isNotEmpty() && t.startsWith(s)) || (s.startsWith(t) && s.length - t.length < 20)) return ""
+        return summary
+    }
+
     fun wordCount(text: String): Int = text.split(whitespaceRegex).count { it.isNotEmpty() }
 
     private val rfc822Patterns = listOf(

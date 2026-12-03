@@ -9,6 +9,10 @@ data class Feed(val source: String, val url: String)
  * Every feed here is a free RSS feed that the publisher offers for news readers.
  * The app shows only the headline, a short summary from the feed, the picture and
  * the source name, and always links to the publisher's own page for the full story.
+ *
+ * Reuters has no public feed of its own, so its stories come from a Google News search
+ * limited to reuters.com. Those cards carry the headline only, and the link opens the
+ * story through Google News.
  */
 enum class Category(val label: String, val feeds: List<Feed>) {
     TOP(
@@ -40,6 +44,7 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("Moneycontrol", "https://www.moneycontrol.com/rss/economy.xml"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/markets/news.rss"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/economics/news.rss"),
+            Feed("Reuters", "https://news.google.com/rss/search?q=when:24h+site:reuters.com/business&hl=en-IN&gl=IN&ceid=IN:en"),
         )
     ),
     TECH(
@@ -65,6 +70,7 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("The Hindu", "https://www.thehindu.com/news/international/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/world/feed/"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/politics/news.rss"),
+            Feed("Reuters", "https://news.google.com/rss/search?q=when:24h+site:reuters.com/world&hl=en-IN&gl=IN&ceid=IN:en"),
         )
     ),
     SCIENCE(

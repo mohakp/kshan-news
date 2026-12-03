@@ -88,4 +88,13 @@ class TextUtilsTest {
         assertTrue(summary.endsWith("\u0964"))
         assertTrue(TextUtils.wordCount(summary) <= 60)
     }
+
+    @Test
+    fun cleanTitleAndSummary_handleAggregatorFeeds() {
+        val title = TextUtils.cleanTitle("Oil prices rise on supply worries - Reuters", "Reuters")
+        assertEquals("Oil prices rise on supply worries", title)
+        assertEquals("", TextUtils.cleanSummary(title, "Oil prices rise on supply worries Reuters", "Reuters"))
+        val real = "Brent crude rose 2% on Wednesday as traders weighed fresh supply cuts."
+        assertEquals(real, TextUtils.cleanSummary(title, real, "Reuters"))
+    }
 }

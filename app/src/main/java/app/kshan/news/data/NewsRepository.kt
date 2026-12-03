@@ -60,14 +60,16 @@ class NewsRepository(context: Context) {
         val articles = results.flatMap { it.getOrDefault(emptyList()) }
             .sortedByDescending { it.second.publishedAt.takeIf { t -> t > 0 } ?: now }
             .mapNotNull { (feed, item) ->
-                val key = TextUtils.dedupeKey(item.title)
+                val title = TextUtils.cleanTitle(item.title, feed.source)
+                val key = TextUtils.dedupeKey(title)
                 if (!seenLinks.add(item.link) || !seenTitles.add(key)) return@mapNotNull null
                 val id = item.link.hashCode().toUInt().toString(16)
                 val old = previous[id]
+                val summary = TextUtils.cleanSummary(title, TextUtils.summarize(item.description), feed.source)
                 Article(
                     id = id,
-                    title = item.title,
-                    summary = TextUtils.summarize(item.description).ifBlank { old?.summary.orEmpty() },
+                    title = title,
+                    summary = summary.ifBlank { old?.summary.orEmpty() },
                     link = item.link,
                     source = feed.source,
                     imageUrl = item.imageUrl ?: old?.imageUrl,
@@ -88,6 +90,8 @@ class NewsRepository(context: Context) {
      */
     suspend fun enrich(category: Category, article: Article): Article = withContext(Dispatchers.IO) {
         if (article.enriched) return@withContext article
+        // Google News links are redirects; their page would only give Google's own logo.
+        if (article.link.contains("://news.google.com/")) return@withContext article.copy(enriched = true)
         val needsImage = article.imageUrl == null
         val needsText = TextUtils.wordCount(article.summary) < 25
         var updated = article.copy(enriched = true)
