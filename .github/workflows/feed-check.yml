@@ -1,0 +1,22 @@
+name: Feed check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/src/main/java/app/kshan/news/data/Feeds.kt
+      - scripts/check-feeds.sh
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 9:00 AM IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check every news feed
+        run: ./scripts/check-feeds.sh

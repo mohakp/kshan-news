@@ -51,8 +51,8 @@ object TextUtils {
         val words = text.split(whitespaceRegex).filter { it.isNotEmpty() }
         if (words.size <= maxWords) return words.joinToString(" ")
         val cut = words.take(maxWords).joinToString(" ")
-        val lastStop = maxOf(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "))
-        val endsWithStop = cut.endsWith(".") || cut.endsWith("?") || cut.endsWith("!")
+        val lastStop = listOf(". ", "? ", "! ", "\u0964 ").maxOf { cut.lastIndexOf(it) }
+        val endsWithStop = cut.endsWith(".") || cut.endsWith("?") || cut.endsWith("!") || cut.endsWith("\u0964")
         if (endsWithStop) return cut
         if (lastStop > 0) {
             val sentence = cut.substring(0, lastStop + 1)
@@ -104,7 +104,7 @@ object TextUtils {
 
     /** A loose key for spotting the same story from two feeds. */
     fun dedupeKey(title: String): String =
-        title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "").take(80)
+        title.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "").take(80)
 
     private val ogImage = Regex(
         "<meta[^>]+(?:property|name)=[\"'](?:og:image|twitter:image)(?::src)?[\"'][^>]*content=[\"']([^\"']+)[\"']",

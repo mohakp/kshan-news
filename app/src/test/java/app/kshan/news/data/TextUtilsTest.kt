@@ -71,4 +71,21 @@ class TextUtilsTest {
         assertEquals("https://img.example.com/a.jpg", image)
         assertEquals("Rains lash Pune & nearby areas", desc)
     }
+
+    @Test
+    fun dedupeKey_keepsMarathiTitlesDistinct() {
+        val a = TextUtils.dedupeKey("\u092A\u0941\u0923\u0947 \u092E\u0947\u091F\u094D\u0930\u094B")
+        val b = TextUtils.dedupeKey("\u092E\u0941\u0902\u092C\u0908 \u0932\u094B\u0915\u0932")
+        assertTrue(a.isNotEmpty())
+        assertTrue(a != b)
+        assertEquals(TextUtils.dedupeKey("Pune Metro!"), TextUtils.dedupeKey("pune metro"))
+    }
+
+    @Test
+    fun summarize_cutsAtDevanagariFullStop() {
+        val sentence = (1..12).joinToString(" ") { "\u0936\u092C\u094D\u0926$it" } + "\u0964 "
+        val summary = TextUtils.summarize(sentence.repeat(8))
+        assertTrue(summary.endsWith("\u0964"))
+        assertTrue(TextUtils.wordCount(summary) <= 60)
+    }
 }

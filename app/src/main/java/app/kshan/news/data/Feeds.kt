@@ -19,6 +19,7 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml"),
             Feed("NDTV", "https://feeds.feedburner.com/NDTV-LatestNews"),
+            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/latestnews.xml"),
         )
     ),
     INDIA(
@@ -34,6 +35,11 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("The Hindu", "https://www.thehindu.com/business/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/business/feed/"),
             Feed("Business Standard", "https://www.business-standard.com/rss/latest.rss"),
+            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/business.xml"),
+            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/marketreports.xml"),
+            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/economy.xml"),
+            Feed("Bloomberg", "https://www.bloomberg.com/feeds/markets/news.rss"),
+            Feed("Bloomberg", "https://www.bloomberg.com/feeds/economics/news.rss"),
         )
     ),
     TECH(
@@ -42,6 +48,8 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/technology/feed"),
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/gadgets/feeder/default.rss"),
+            Feed("Moneycontrol", "https://www.moneycontrol.com/rss/technology.xml"),
+            Feed("Bloomberg", "https://www.bloomberg.com/feeds/technology/news.rss"),
         )
     ),
     SPORTS(
@@ -57,6 +65,7 @@ enum class Category(val label: String, val feeds: List<Feed>) {
         listOf(
             Feed("The Hindu", "https://www.thehindu.com/news/international/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/world/feed/"),
+            Feed("Bloomberg", "https://www.bloomberg.com/feeds/politics/news.rss"),
         )
     ),
     SCIENCE(
@@ -64,6 +73,16 @@ enum class Category(val label: String, val feeds: List<Feed>) {
         listOf(
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/science/feeder/default.rss"),
             Feed("The Hindu", "https://www.thehindu.com/sci-tech/health/feeder/default.rss"),
+        )
+    ),
+    MARATHI(
+        "\u092E\u0930\u093E\u0920\u0940", // मराठी
+        listOf(
+            Feed("Loksatta", "https://www.loksatta.com/feed/"),
+            Feed("Loksatta", "https://www.loksatta.com/maharashtra/feed/"),
+            Feed("Loksatta", "https://www.loksatta.com/pune/feed/"),
+            Feed("Loksatta", "https://www.loksatta.com/desh-videsh/feed/"),
+            Feed("Loksatta", "https://www.loksatta.com/arthasatta/feed/"),
         )
     ),
     ENTERTAINMENT(
