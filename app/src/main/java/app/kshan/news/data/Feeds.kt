@@ -147,3 +147,16 @@ fun Category.feedSet(city: City?): FeedSet = when (this) {
 
 /** Marathi papers. Their city pages go to Near you, not to the English Top tab. */
 val MARATHI_SOURCES = setOf("TV9 Marathi", "ABP Majha")
+
+/** A paper the reader can switch off, and the tabs it appears in. */
+data class SourceInfo(val name: String, val tabs: List<String>)
+
+/** Every paper behind the tabs and city pages, for the source picker. Google News itself isn't one. */
+val ALL_SOURCES: List<SourceInfo> by lazy {
+    val tabs = LinkedHashMap<String, MutableSet<String>>()
+    Category.entries.forEach { c -> c.feeds.forEach { tabs.getOrPut(it.source) { linkedSetOf() } += c.label } }
+    Cities.all.forEach { city -> city.feeds.forEach { tabs.getOrPut(it.source) { linkedSetOf() } += Category.LOCAL.label } }
+    tabs.filterKeys { it != "Google News" }
+        .map { (name, where) -> SourceInfo(name, where.toList()) }
+        .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+}

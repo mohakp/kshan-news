@@ -14,12 +14,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +113,7 @@ fun NewsCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = true),
             )
+            if (article.alsoFrom.isNotEmpty()) AlsoIn(article)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -203,5 +211,44 @@ private fun ArticleImage(article: Article) {
             error = { placeholder() },
             modifier = Modifier.fillMaxSize(),
         )
+    }
+}
+
+/** "Also in" the other papers that carry this story; tap to pick one and read its version. */
+@Composable
+private fun AlsoIn(article: Article) {
+    val context = LocalContext.current
+    var open by remember(article.id) { mutableStateOf(false) }
+    val names = article.alsoFrom.map { it.source }
+    val label = if (names.size <= 2) names.joinToString(" and ")
+    else names.take(2).joinToString(", ") + " and ${names.size - 2} more"
+    Box(Modifier.padding(top = 8.dp)) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { open = true },
+        ) {
+            Text(
+                text = "Also in $label",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            article.alsoFrom.forEach { other ->
+                DropdownMenuItem(
+                    text = { Text("Read on ${other.source}") },
+                    onClick = {
+                        open = false
+                        openArticle(context, other.link)
+                    },
+                )
+            }
+        }
     }
 }

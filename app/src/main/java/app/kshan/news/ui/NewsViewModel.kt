@@ -14,6 +14,7 @@ import app.kshan.news.data.NewsRepository
 import app.kshan.news.data.SavedStories
 import app.kshan.news.data.Search
 import app.kshan.news.data.Settings
+import app.kshan.news.data.Stories
 import app.kshan.news.data.feedSet
 import app.kshan.news.widget.Widgets
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,8 @@ data class NewsUiState(
     val searchResults: List<Article> = emptyList(),
     /** True while tabs not opened yet are loading so search can cover them. */
     val searchLoading: Boolean = false,
+    /** Papers the reader switched off. */
+    val hiddenSources: Set<String> = emptySet(),
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,7 +69,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = Settings(application)
     private val saved = SavedStories(application)
     private val _state = MutableStateFlow(
-        NewsUiState(city = settings.savedCity(), alertMinutes = settings.alertMinutes)
+        NewsUiState(city = settings.savedCity(), alertMinutes = settings.alertMinutes, hiddenSources = settings.hiddenSources)
     )
     val state: StateFlow<NewsUiState> = _state.asStateFlow()
 
@@ -80,6 +83,12 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private val enriching = HashSet<String>()
     /** Which card the reader is on, so a background refresh knows whether to jump or show a pill. */
     private var readingPage = 0
+    /** The showing tab's stories as loaded, before switched-off papers are left out and duplicates merged. */
+    private var loaded: List<Article> = emptyList()
+
+    /** The cards for [articles]: switched-off papers left out, the same story from several papers merged. */
+    private fun cards(articles: List<Article>): List<Article> =
+        Stories.arrange(articles, _state.value.hiddenSources)
 
     /** Whether we've already asked for location once; we only ask on our own the first time. */
     val askedForLocation: Boolean get() = settings.askedForLocation
@@ -124,9 +133,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 savedIds = it.savedIds,
                 alertMinutes = it.alertMinutes,
                 scrollToTop = it.scrollToTop,
+                hiddenSources = it.hiddenSources,
             )
         }
         readingPage = 0
+        loaded = emptyList()
         if (needsCity) return
         if (category == Category.SAVED) {
             val stories = saved.stories.value
@@ -137,8 +148,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         loadJob = viewModelScope.launch {
             val cached = repository.cached(set)
             if (cached != null) {
+                loaded = cached.articles
+                val shown = cards(cached.articles)
                 _state.update {
-                    it.copy(articles = cached.articles, isLoading = false, lastUpdated = cached.fetchedAt)
+                    it.copy(articles = shown, isLoading = false, lastUpdated = cached.fetchedAt, error = noneShown(shown, cached.articles))
                 }
             }
             val stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > STALE_AFTER_MS
@@ -201,19 +214,21 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (!whileReading) _state.update { it.copy(isRefreshing = true, error = null) }
         try {
             val feed = repository.refresh(set)
+            loaded = feed.articles
+            val shown = cards(feed.articles)
             _state.update {
                 val before = it.articles.mapTo(HashSet()) { a -> a.id }
-                val added = if (before.isEmpty()) 0 else feed.articles.count { a -> a.id !in before }
+                val added = if (before.isEmpty()) 0 else shown.count { a -> a.id !in before }
                 val jump = byReader || (readingPage == 0 && !whileReading) || before.isEmpty()
                 it.copy(
                     scrollToTop = if (jump) it.scrollToTop + 1 else it.scrollToTop,
                     newStories = if (jump) 0 else it.newStories + added,
-                    articles = feed.articles,
+                    articles = shown,
                     isLoading = false,
                     isRefreshing = false,
                     isOffline = false,
                     lastUpdated = feed.fetchedAt,
-                    error = if (feed.articles.isEmpty()) "No stories right now. Try again in a bit." else null,
+                    error = noneShown(shown, feed.articles),
                 )
             }
             if (set.key.startsWith("top")) updateWidget()
@@ -240,11 +255,33 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         val set = currentSet(category)
         viewModelScope.launch {
             val updated = runCatching { repository.enrich(set, article) }.getOrNull() ?: return@launch
+            loaded = loaded.map { if (it.id == updated.id) updated.copy(alsoFrom = emptyList()) else it }
             _state.update { s ->
                 if (s.category != category) s
                 else s.copy(articles = s.articles.map { if (it.id == updated.id) updated else it })
             }
         }
+    }
+
+    private fun noneShown(shown: List<Article>, all: List<Article>): String? = when {
+        shown.isNotEmpty() -> null
+        all.isNotEmpty() -> "Every paper on this tab is switched off. Turn some back on with the gear button at the top."
+        else -> "No stories right now. Try again in a bit."
+    }
+
+    // ---- Source picker ----
+
+    /** Switches a paper on or off. The showing tab updates straight away from its loaded stories. */
+    fun setSourceHidden(source: String, hidden: Boolean) {
+        val now = _state.value.hiddenSources.let { if (hidden) it + source else it - source }
+        settings.hiddenSources = now
+        _state.update { it.copy(hiddenSources = now) }
+        val s = _state.value
+        if (s.category != Category.SAVED && !s.pickingCity && loaded.isNotEmpty()) {
+            val shown = cards(loaded)
+            _state.update { it.copy(articles = shown, error = noneShown(shown, loaded)) }
+        }
+        updateWidget()
     }
 
     private fun updateWidget() {
@@ -285,8 +322,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun pool(sets: List<FeedSet>): List<Article> = coroutineScope {
+        val hidden = _state.value.hiddenSources
         val tabs = sets.map { set -> async { repository.cached(set)?.articles.orEmpty() } }.awaitAll()
-        saved.stories.value + tabs.flatten()
+        saved.stories.value + tabs.flatten().filter { it.source !in hidden }
     }
 
     fun setSearchQuery(query: String) {

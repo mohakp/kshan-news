@@ -26,6 +26,7 @@ import app.kshan.news.data.Article
 import app.kshan.news.data.Category
 import app.kshan.news.data.NewsRepository
 import app.kshan.news.data.Settings
+import app.kshan.news.data.Stories
 import app.kshan.news.data.TextUtils
 import app.kshan.news.data.feedSet
 import kotlinx.coroutines.CoroutineScope
@@ -121,7 +122,7 @@ object Widgets {
         if (ids.isEmpty()) return@withContext
         val city = Settings(context).savedCity()
         val feed = NewsRepository(context).cached(Category.TOP.feedSet(city))
-        val stories = feed?.articles.orEmpty().take(MAX_STORIES)
+        val stories = Stories.arrange(feed?.articles.orEmpty(), Settings(context).hiddenSources).take(MAX_STORIES)
         remember(context, stories)
 
         val subtitle = buildList {

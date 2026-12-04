@@ -23,6 +23,7 @@ import app.kshan.news.data.AlertTime
 import app.kshan.news.data.Category
 import app.kshan.news.data.NewsRepository
 import app.kshan.news.data.Settings
+import app.kshan.news.data.Stories
 import app.kshan.news.data.feedSet
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -111,7 +112,7 @@ class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 ?.takeIf { System.currentTimeMillis() - it.fetchedAt < TimeUnit.HOURS.toMillis(12) }
                 ?.articles
         }
-        val top = articles.orEmpty().take(3)
+        val top = Stories.arrange(articles.orEmpty(), settings.hiddenSources).take(3)
         if (top.isNotEmpty()) MorningAlert.show(applicationContext, top.map { it.title to it.source })
         return Result.success()
     }

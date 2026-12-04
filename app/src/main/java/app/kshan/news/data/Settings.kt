@@ -51,7 +51,13 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_ALERT, -1).takeIf { it >= 0 }
         set(value) = prefs.edit { putInt(KEY_ALERT, value ?: -1) }
 
+    /** Papers the reader switched off in the source picker. */
+    var hiddenSources: Set<String>
+        get() = prefs.getStringSet(KEY_HIDDEN, null)?.toSet().orEmpty()
+        set(value) = prefs.edit { putStringSet(KEY_HIDDEN, value.toSet()) }
+
     private companion object {
+        const val KEY_HIDDEN = "hidden_sources"
         const val KEY_CITY = "city"
         const val KEY_CITY_FROM = "city_from"
         const val KEY_AREA = "city_area"

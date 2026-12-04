@@ -53,6 +53,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.heightIn
+import app.kshan.news.data.ALL_SOURCES
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
@@ -129,6 +133,14 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
     }
 
     var showAlertDialog by rememberSaveable { mutableStateOf(false) }
+    var showSources by rememberSaveable { mutableStateOf(false) }
+    if (showSources) {
+        SourcesDialog(
+            hidden = state.hiddenSources,
+            onToggle = viewModel::setSourceHidden,
+            onClose = { showSources = false },
+        )
+    }
     if (showAlertDialog) {
         AlertDialogContent(
             current = state.alertMinutes,
@@ -171,6 +183,14 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                                 Icons.Filled.Notifications,
                                 contentDescription = "Morning headlines alert",
                                 tint = if (state.alertMinutes != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { showSources = true }) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = "Choose sources",
+                                tint = if (state.hiddenSources.isNotEmpty()) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -608,6 +628,53 @@ private fun AlertDialogContent(current: Int?, onPick: (Int?) -> Unit, onClose: (
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
+                }
+            }
+        },
+    )
+}
+
+/** Lets the reader switch any paper on or off. Changes show straight away. */
+@Composable
+private fun SourcesDialog(hidden: Set<String>, onToggle: (String, Boolean) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+        dismissButton = {
+            if (hidden.isNotEmpty()) {
+                TextButton(onClick = { hidden.forEach { onToggle(it, false) } }) { Text("Turn all on") }
+            }
+        },
+        title = { Text("Sources") },
+        text = {
+            Column {
+                Text(
+                    text = "Switch off a paper to hide its stories everywhere, the widget and morning alert included. Saved stories stay.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(ALL_SOURCES, key = { it.name }) { source ->
+                        val on = source.name !in hidden
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggle(source.name, on) }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(source.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    source.tabs.joinToString(", "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = on, onCheckedChange = { onToggle(source.name, !it) })
+                        }
+                    }
                 }
             }
         },
