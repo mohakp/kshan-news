@@ -67,11 +67,9 @@ object MorningAlert {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "Morning headlines", NotificationManager.IMPORTANCE_DEFAULT)
-            channel.description = "The top three stories, once a day at the time you pick."
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(CHANNEL_ID, "Morning headlines", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.description = "The top three stories, once a day at the time you pick."
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 
         val open = PendingIntent.getActivity(
             context,
