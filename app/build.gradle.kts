@@ -11,7 +11,12 @@ val sharedDebugKeystore = System.getenv("KSHAN_KEYSTORE_FILE")?.let { file(it) }
 
 android {
     namespace = "app.kshan.news"
-    compileSdk = 37
+    // The 2026.12 Compose libraries need the Android 17 SDK's second minor update (37.2).
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "app.kshan.news"
