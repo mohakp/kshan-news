@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,13 +37,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -76,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kshan.news.alert.MorningAlert
@@ -108,6 +118,12 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
             viewModel.markAskedForLocation()
             locationPrompt.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
+    }
+
+    // Coming back to the app checks quietly for newer stories.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onResume()
+        onPauseOrDispose { }
     }
 
     var showAlertDialog by rememberSaveable { mutableStateOf(false) }
@@ -202,6 +218,10 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                     savedIds = state.savedIds,
                     onToggleSave = viewModel::toggleSaved,
                     endMessage = if (state.category == Category.SAVED) "That's all your saved stories." else null,
+                    scrollToTop = state.scrollToTop,
+                    newStories = state.newStories,
+                    onPageChanged = viewModel::onPageChanged,
+                    onJumpToTop = viewModel::jumpToTop,
                     onRefresh = viewModel::refresh,
                 )
                 state.isLoading || state.isRefreshing -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -251,6 +271,10 @@ private fun StoryPager(
     savedIds: Set<String>,
     onToggleSave: (Article) -> Unit,
     endMessage: String?,
+    scrollToTop: Int,
+    newStories: Int,
+    onPageChanged: (Int) -> Unit,
+    onJumpToTop: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     // One extra page at the end says you're all caught up.
@@ -259,37 +283,89 @@ private fun StoryPager(
     // Going to a new category starts at the top.
     LaunchedEffect(pagerKey) { pagerState.scrollToPage(0) }
 
+    // After a refresh, or a tap on the pill, go back to the first story.
+    // Seen once per value, so coming back to this screen doesn't jump again.
+    var handledTop by rememberSaveable { mutableIntStateOf(scrollToTop) }
+    LaunchedEffect(scrollToTop) {
+        if (scrollToTop == handledTop) return@LaunchedEffect
+        handledTop = scrollToTop
+        if (pagerState.currentPage > 3) pagerState.scrollToPage(3)
+        pagerState.animateScrollToPage(0)
+    }
+
     // Fill in pictures for the card on screen and the next one.
     LaunchedEffect(articles, pagerState) {
         snapshotFlow { pagerState.currentPage }.collect { page ->
+            onPageChanged(page)
             articles.getOrNull(page)?.let(onShown)
             articles.getOrNull(page + 1)?.let(onShown)
         }
     }
 
-    VerticalPager(
-        state = pagerState,
-        beyondViewportPageCount = 1,
-        key = { page -> articles.getOrNull(page)?.id ?: "end" },
-        modifier = Modifier.fillMaxSize(),
-    ) { page ->
-        val article = articles.getOrNull(page)
-        if (article == null) {
-            EmptyState(
-                message = endMessage ?: "You're all caught up.",
-                buttonLabel = if (endMessage == null) "Check for new stories" else null,
-                onRetry = onRefresh,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            NewsCard(
-                article = article,
-                onOpen = { onOpen(article) },
-                onShare = { onShare(article) },
-                isSaved = article.id in savedIds,
-                onToggleSave = { onToggleSave(article) },
-                showSwipeHint = page == 0,
-            )
+    Box(Modifier.fillMaxSize()) {
+        VerticalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            key = { page -> articles.getOrNull(page)?.id ?: "end" },
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val article = articles.getOrNull(page)
+            if (article == null) {
+                EmptyState(
+                    message = endMessage ?: "You're all caught up.",
+                    buttonLabel = if (endMessage == null) "Check for new stories" else null,
+                    onRetry = onRefresh,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                NewsCard(
+                    article = article,
+                    onOpen = { onOpen(article) },
+                    onShare = { onShare(article) },
+                    isSaved = article.id in savedIds,
+                    onToggleSave = { onToggleSave(article) },
+                    showSwipeHint = page == 0,
+                )
+            }
+        }
+        NewStoriesPill(
+            count = newStories,
+            onClick = onJumpToTop,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp),
+        )
+    }
+}
+
+/** A small "new stories" button over the cards, like the one in social apps. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewStoriesPill(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = count > 0,
+        enter = fadeIn() + slideInVertically { -it },
+        exit = fadeOut() + slideOutVertically { -it },
+        modifier = modifier,
+    ) {
+        Surface(
+            onClick = onClick,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(50),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (count == 1) "1 new story" else "$count new stories",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }

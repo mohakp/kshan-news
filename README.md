@@ -7,6 +7,7 @@ Android only. Written in Kotlin with Jetpack Compose.
 ## What it does
 
 - **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
+- **Back to the top on refresh.** Refreshing goes back to the first story. If newer stories come in while you're further down (the app checks quietly when you come back to it), a small "new stories" pill appears at the top; tap it to jump up.
 - **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
 - **Categories.** Top, Near you, Saved, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
 - **News from where you are.** On first launch the app asks for approximate location and names the town or suburb with Android's geocoder, so it works anywhere. That place gets its own tab with Google News for the town and its district, plus the local papers of a big city within 50 km. Top mixes in two of those papers. If you say no, type any town or pick one of about 40 cities. The approximate spot stays on the phone, apart from the lookup by Android's geocoder (Google's location service on most phones); only the place's name goes into the news search.

@@ -41,6 +41,10 @@ data class NewsUiState(
     val savedIds: Set<String> = emptySet(),
     /** Minutes after midnight for the morning headlines alert, or null when it's off. */
     val alertMinutes: Int? = null,
+    /** Goes up by one each time the stories should jump back to the first card. */
+    val scrollToTop: Int = 0,
+    /** New stories that came in while the reader was further down; shown as a pill. */
+    val newStories: Int = 0,
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
@@ -56,6 +60,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var loadJob: Job? = null
     private var locateJob: Job? = null
     private val enriching = HashSet<String>()
+    /** Which card the reader is on, so a background refresh knows whether to jump or show a pill. */
+    private var readingPage = 0
 
     /** Whether we've already asked for location once; we only ask on our own the first time. */
     val askedForLocation: Boolean get() = settings.askedForLocation
@@ -99,8 +105,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 locationNote = it.locationNote,
                 savedIds = it.savedIds,
                 alertMinutes = it.alertMinutes,
+                scrollToTop = it.scrollToTop,
             )
         }
+        readingPage = 0
         if (needsCity) return
         if (category == Category.SAVED) {
             val stories = saved.stories.value
@@ -116,7 +124,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             val stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > STALE_AFTER_MS
-            if (stale) load(set)
+            if (stale) load(set, byReader = false)
         }
     }
 
@@ -124,15 +132,42 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.pickingCity || _state.value.category == Category.SAVED) return
         val set = currentSet()
         loadJob?.cancel()
-        loadJob = viewModelScope.launch { load(set) }
+        loadJob = viewModelScope.launch { load(set, byReader = true) }
     }
 
-    private suspend fun load(set: FeedSet) {
+    /** Back in the app: quietly check for newer stories if these are getting old. */
+    fun onResume() {
+        val s = _state.value
+        if (loadJob?.isActive == true || s.pickingCity || s.category == Category.SAVED || s.isRefreshing) return
+        if (s.lastUpdated == 0L || System.currentTimeMillis() - s.lastUpdated < STALE_AFTER_MS) return
+        val set = currentSet()
+        loadJob = viewModelScope.launch { load(set, byReader = false) }
+    }
+
+    /** The card on screen changed. */
+    fun onPageChanged(page: Int) {
+        readingPage = page
+        if (page == 0 && _state.value.newStories > 0) _state.update { it.copy(newStories = 0) }
+    }
+
+    /** The reader tapped the new-stories pill. */
+    fun jumpToTop() = _state.update { it.copy(scrollToTop = it.scrollToTop + 1, newStories = 0) }
+
+    /**
+     * Loads [set]. After a refresh the reader asked for, or when they're still on the first card,
+     * the stories go back to the top. Otherwise new stories show as a pill they can tap.
+     */
+    private suspend fun load(set: FeedSet, byReader: Boolean) {
         _state.update { it.copy(isRefreshing = true, error = null) }
         try {
             val feed = repository.refresh(set)
             _state.update {
+                val before = it.articles.mapTo(HashSet()) { a -> a.id }
+                val added = if (before.isEmpty()) 0 else feed.articles.count { a -> a.id !in before }
+                val jump = byReader || readingPage == 0
                 it.copy(
+                    scrollToTop = if (jump) it.scrollToTop + 1 else it.scrollToTop,
+                    newStories = if (jump) 0 else it.newStories + added,
                     articles = feed.articles,
                     isLoading = false,
                     isRefreshing = false,
