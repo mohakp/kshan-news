@@ -1,3 +1,7 @@
 <resources>
     <color name="ink">#FF0E1116</color>
+    <color name="ink_raised">#FF161B22</color>
+    <color name="saffron">#FFFF9F1C</color>
+    <color name="paper">#FFECEFF4</color>
+    <color name="paper_dim">#FFA9B1BD</color>
 </resources>

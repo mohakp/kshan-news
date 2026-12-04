@@ -2,14 +2,8 @@ package app.kshan.news.ui
 
 import android.Manifest
 import android.os.Build
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.net.toUri
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,7 +39,17 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -84,7 +89,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,8 +99,6 @@ import app.kshan.news.data.Category
 import app.kshan.news.data.Cities
 import app.kshan.news.data.City
 import app.kshan.news.data.LocationFinder
-import app.kshan.news.data.TextUtils
-import app.kshan.news.ui.theme.Ink
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +141,14 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
+                if (state.searchQuery != null) {
+                    SearchBar(
+                        query = state.searchQuery.orEmpty(),
+                        onQuery = viewModel::setSearchQuery,
+                        onClose = viewModel::closeSearch,
+                    )
+                    if (state.searchLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
                 TopAppBar(
                     title = {
                         Text(
@@ -148,6 +158,9 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                         )
                     },
                     actions = {
+                        IconButton(onClick = viewModel::openSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search stories")
+                        }
                         if (state.category == Category.LOCAL && state.city != null) {
                             IconButton(onClick = viewModel::showCityPicker) {
                                 Icon(Icons.Filled.LocationOn, contentDescription = "Change city")
@@ -191,6 +204,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                             .padding(vertical = 6.dp),
                     )
                 }
+                }
             }
         },
     ) { padding ->
@@ -199,7 +213,38 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            val query = state.searchQuery
             when {
+                query != null -> when {
+                    query.isBlank() -> EmptyState(
+                        message = "Search headlines in every tab and your saved stories.",
+                        onRetry = {},
+                        buttonLabel = null,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    state.searchResults.isNotEmpty() -> StoryPager(
+                        articles = state.searchResults,
+                        pagerKey = "search:$query",
+                        onShown = {},
+                        onOpen = { openArticle(context, it.link) },
+                        onShare = { shareArticle(context, it) },
+                        savedIds = state.savedIds,
+                        onToggleSave = viewModel::toggleSaved,
+                        endMessage = if (state.searchResults.size == 1) "That's the only match." else "That's all ${state.searchResults.size} matches.",
+                        scrollToTop = 0,
+                        newStories = 0,
+                        onPageChanged = {},
+                        onJumpToTop = {},
+                        onRefresh = {},
+                    )
+                    state.searchLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    else -> EmptyState(
+                        message = "No stories match \u201c${query.trim()}\u201d.",
+                        onRetry = {},
+                        buttonLabel = null,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
                 state.pickingCity -> CityPicker(
                     current = state.city,
                     note = state.locationNote,
@@ -264,7 +309,7 @@ private fun CategoryRow(selected: Category, localLabel: String, onSelect: (Categ
 @Composable
 private fun StoryPager(
     articles: List<Article>,
-    pagerKey: Category,
+    pagerKey: Any,
     onShown: (Article) -> Unit,
     onOpen: (Article) -> Unit,
     onShare: (Article) -> Unit,
@@ -335,6 +380,47 @@ private fun StoryPager(
                 .align(Alignment.TopCenter)
                 .padding(top = 12.dp),
         )
+    }
+}
+
+/** The search box that takes the place of the title bar while searching. */
+@Composable
+private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(onBack = onClose)
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
+        }
+        TextField(
+            value = query,
+            onValueChange = onQuery,
+            placeholder = { Text("Search stories") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus),
+        )
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onQuery("") }) {
+                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+            }
+        }
     }
 }
 
@@ -526,30 +612,4 @@ private fun AlertDialogContent(current: Int?, onPick: (Int?) -> Unit, onClose: (
             }
         },
     )
-}
-
-private fun openArticle(context: Context, url: String) {
-    // Only ever open plain web pages, never app links or local files a feed might slip in.
-    val uri = TextUtils.safeWebUrl(url)?.toUri() ?: return
-    try {
-        CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setDefaultColorSchemeParams(
-                CustomTabColorSchemeParams.Builder().setToolbarColor(Ink.toArgb()).build()
-            )
-            .build()
-            .launchUrl(context, uri)
-    } catch (e: ActivityNotFoundException) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-    }
-}
-
-private fun shareArticle(context: Context, article: Article) {
-    if (TextUtils.safeWebUrl(article.link) == null) return
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, article.title)
-        putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.link}")
-    }
-    context.startActivity(Intent.createChooser(send, "Share story"))
 }

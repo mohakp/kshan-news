@@ -1,0 +1,202 @@
+package app.kshan.news.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.text.format.DateFormat
+import android.widget.RemoteViews
+import androidx.core.widget.RemoteViewsCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import app.kshan.news.MainActivity
+import app.kshan.news.R
+import app.kshan.news.data.Article
+import app.kshan.news.data.Category
+import app.kshan.news.data.NewsRepository
+import app.kshan.news.data.Settings
+import app.kshan.news.data.TextUtils
+import app.kshan.news.data.feedSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.Date
+import java.util.concurrent.TimeUnit
+
+/** The home-screen widget: the latest Top headlines, each one tappable. */
+class HeadlinesWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        Widgets.schedule(context)
+        showSavedCopy(context)
+    }
+
+    override fun onEnabled(context: Context) {
+        Widgets.schedule(context)
+        Widgets.refreshNow(context)
+    }
+
+    override fun onDisabled(context: Context) = Widgets.cancel(context)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) Widgets.refreshNow(context)
+    }
+
+    private fun showSavedCopy(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Widgets.update(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "app.kshan.news.widget.REFRESH"
+        const val ACTION_OPEN_STORY = "app.kshan.news.OPEN_STORY"
+        const val EXTRA_STORY_ID = "story_id"
+    }
+}
+
+/** Draws the widget and keeps its headlines fresh. */
+object Widgets {
+    private const val PERIODIC_WORK = "widget-refresh"
+    private const val NOW_WORK = "widget-refresh-now"
+    private const val MAX_STORIES = 15
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listSerializer = ListSerializer(Article.serializer())
+
+    private fun ids(context: Context): IntArray =
+        AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, HeadlinesWidget::class.java))
+
+    /** Checks for new headlines every 30 minutes while a widget is on the home screen. */
+    fun schedule(context: Context) {
+        val request = PeriodicWorkRequestBuilder<WidgetWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(online())
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
+    }
+
+    /** Loads fresh headlines as soon as there's a connection. */
+    fun refreshNow(context: Context) {
+        val request = OneTimeWorkRequestBuilder<WidgetWorker>().setConstraints(online()).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(NOW_WORK, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    /** Redraws every widget from the Top stories saved on the phone. */
+    suspend fun update(context: Context) = withContext(Dispatchers.IO) {
+        val ids = ids(context)
+        if (ids.isEmpty()) return@withContext
+        val city = Settings(context).savedCity()
+        val feed = NewsRepository(context).cached(Category.TOP.feedSet(city))
+        val stories = feed?.articles.orEmpty().take(MAX_STORIES)
+        remember(context, stories)
+
+        val subtitle = buildList {
+            add("Top")
+            city?.let { add(it.name) }
+            feed?.let { add(DateFormat.getTimeFormat(context).format(Date(it.fetchedAt))) }
+        }.joinToString(" · ")
+
+        val manager = AppWidgetManager.getInstance(context)
+        ids.forEach { id -> manager.updateAppWidget(id, views(context, id, stories, subtitle)) }
+    }
+
+    private fun views(context: Context, widgetId: Int, stories: List<Article>, subtitle: String): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_headlines)
+        views.setTextViewText(R.id.widget_subtitle, subtitle)
+
+        val openApp = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        views.setOnClickPendingIntent(R.id.widget_title, openApp)
+        views.setOnClickPendingIntent(R.id.widget_subtitle, openApp)
+
+        val refresh = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, HeadlinesWidget::class.java).setAction(HeadlinesWidget.ACTION_REFRESH),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        views.setOnClickPendingIntent(R.id.widget_refresh, refresh)
+
+        // Each row fills in its story's id; the app looks the link up itself.
+        val openStory = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).setAction(HeadlinesWidget.ACTION_OPEN_STORY),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        views.setPendingIntentTemplate(R.id.widget_list, openStory)
+
+        val items = RemoteViewsCompat.RemoteCollectionItems.Builder()
+            .setHasStableIds(true)
+            .setViewTypeCount(1)
+        stories.forEachIndexed { index, story ->
+            val row = RemoteViews(context.packageName, R.layout.widget_headline_item)
+            row.setTextViewText(R.id.item_title, story.title)
+            row.setTextViewText(
+                R.id.item_meta,
+                listOf(story.source, TextUtils.timeAgo(story.publishedAt)).filter { it.isNotBlank() }.joinToString(" · "),
+            )
+            row.setOnClickFillInIntent(R.id.item_root, Intent().putExtra(HeadlinesWidget.EXTRA_STORY_ID, story.id))
+            items.addItem(story.id.toLongOrNull(16) ?: index.toLong(), row)
+        }
+        RemoteViewsCompat.setRemoteAdapter(context, views, widgetId, R.id.widget_list, items.build())
+        views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+        return views
+    }
+
+    private fun shownFile(context: Context) = File(File(context.filesDir, "widget").apply { mkdirs() }, "shown.json")
+
+    /** Keeps the stories on show so a tap opens the right one, even after the feed moves on. */
+    private fun remember(context: Context, stories: List<Article>) {
+        runCatching { shownFile(context).writeText(json.encodeToString(listSerializer, stories)) }
+    }
+
+    /** The story with [id] from the widget, with a checked web link, or null. */
+    suspend fun story(context: Context, id: String): Article? = withContext(Dispatchers.IO) {
+        val file = shownFile(context)
+        if (!file.exists()) return@withContext null
+        runCatching { json.decodeFromString(listSerializer, file.readText()) }.getOrNull()
+            ?.firstOrNull { it.id == id }
+            ?.let { story -> TextUtils.safeWebUrl(story.link)?.let { story.copy(link = it) } }
+    }
+}
+
+/** Loads the Top stories for the reader's city, then redraws the widget. */
+class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val city = Settings(applicationContext).savedCity()
+        runCatching { NewsRepository(applicationContext).refresh(Category.TOP.feedSet(city)) }
+        Widgets.update(applicationContext)
+        return Result.success()
+    }
+}

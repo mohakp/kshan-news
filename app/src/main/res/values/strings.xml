@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Kshan</string>
+    <string name="widget_name">Kshan headlines</string>
+    <string name="widget_description">The latest top headlines. Tap one to read it.</string>
+    <string name="widget_empty">Open Kshan once to load the headlines.</string>
+    <string name="widget_refresh">Refresh headlines</string>
 </resources>

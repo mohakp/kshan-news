@@ -12,8 +12,15 @@ import app.kshan.news.data.FeedSet
 import app.kshan.news.data.LocationFinder
 import app.kshan.news.data.NewsRepository
 import app.kshan.news.data.SavedStories
+import app.kshan.news.data.Search
 import app.kshan.news.data.Settings
 import app.kshan.news.data.feedSet
+import app.kshan.news.widget.Widgets
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +53,11 @@ data class NewsUiState(
     val scrollToTop: Int = 0,
     /** New stories that came in while the reader was further down; shown as a pill. */
     val newStories: Int = 0,
+    /** What the reader is searching for, or null when search is closed. */
+    val searchQuery: String? = null,
+    val searchResults: List<Article> = emptyList(),
+    /** True while tabs not opened yet are loading so search can cover them. */
+    val searchLoading: Boolean = false,
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,6 +73,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private var loadJob: Job? = null
     private var locateJob: Job? = null
     private var pollJob: Job? = null
+    private var searchJob: Job? = null
+    private var searchFillJob: Job? = null
+    /** Every story on the phone while search is open: each tab's latest copy and the saved ones. */
+    private var searchPool: List<Article> = emptyList()
     private val enriching = HashSet<String>()
     /** Which card the reader is on, so a background refresh knows whether to jump or show a pill. */
     private var readingPage = 0
@@ -200,6 +216,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     error = if (feed.articles.isEmpty()) "No stories right now. Try again in a bit." else null,
                 )
             }
+            if (set.key.startsWith("top")) updateWidget()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -218,7 +235,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun onArticleShown(article: Article) {
         val category = _state.value.category
         // Saved stories stay as they were saved; there's no feed copy to update.
-        if (category == Category.SAVED) return
+        if (category == Category.SAVED || _state.value.searchQuery != null) return
         if (article.enriched || !enriching.add(article.id)) return
         val set = currentSet(category)
         viewModelScope.launch {
@@ -228,6 +245,71 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 else s.copy(articles = s.articles.map { if (it.id == updated.id) updated else it })
             }
         }
+    }
+
+    private fun updateWidget() {
+        val app = getApplication<Application>()
+        viewModelScope.launch { runCatching { Widgets.update(app) } }
+    }
+
+    // ---- Search ----
+
+    /** The tabs search looks through: every category with feeds, with the reader's city. */
+    private fun searchSets(): List<FeedSet> =
+        Category.entries
+            .filter { it != Category.SAVED }
+            .map { it.feedSet(_state.value.city) }
+            .filter { it.feeds.isNotEmpty() }
+
+    fun openSearch() {
+        if (_state.value.searchQuery != null) return
+        _state.update { it.copy(searchQuery = "", searchResults = emptyList(), searchLoading = true) }
+        searchFillJob?.cancel()
+        searchFillJob = viewModelScope.launch {
+            val sets = searchSets()
+            searchPool = pool(sets)
+            runSearch()
+            // Load the tabs that haven't been opened lately, so search covers them too.
+            val now = System.currentTimeMillis()
+            val stale = sets.filter { set ->
+                val cached = repository.cached(set)
+                cached == null || now - cached.fetchedAt > SEARCH_FRESH_MS
+            }
+            if (stale.isNotEmpty()) {
+                stale.map { set -> async { runCatching { repository.refresh(set) } } }.awaitAll()
+                searchPool = pool(sets)
+                runSearch()
+            }
+            _state.update { it.copy(searchLoading = false) }
+        }
+    }
+
+    private suspend fun pool(sets: List<FeedSet>): List<Article> = coroutineScope {
+        val tabs = sets.map { set -> async { repository.cached(set)?.articles.orEmpty() } }.awaitAll()
+        saved.stories.value + tabs.flatten()
+    }
+
+    fun setSearchQuery(query: String) {
+        if (_state.value.searchQuery == null) return
+        _state.update { it.copy(searchQuery = query.take(80)) }
+        runSearch()
+    }
+
+    private fun runSearch() {
+        val query = _state.value.searchQuery ?: return
+        val pool = searchPool
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            val results = withContext(Dispatchers.Default) { Search.find(pool, query) }
+            _state.update { if (it.searchQuery == query) it.copy(searchResults = results) else it }
+        }
+    }
+
+    fun closeSearch() {
+        searchJob?.cancel()
+        searchFillJob?.cancel()
+        searchPool = emptyList()
+        _state.update { it.copy(searchQuery = null, searchResults = emptyList(), searchLoading = false) }
     }
 
     // ---- Saved stories ----
@@ -303,6 +385,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     private fun setCity(city: City) {
         val s = _state.value
         _state.update { it.copy(city = city, pickingCity = false, locationNote = null) }
+        updateWidget()
         // Top and Near you both depend on the city, so reload whichever is showing.
         if (s.category == Category.TOP || s.category == Category.LOCAL) {
             selectCategory(s.category, force = true)
@@ -312,5 +395,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val STALE_AFTER_MS = 10 * 60 * 1000L
         private const val POLL_EVERY_MS = 60 * 1000L
+        /** Tabs whose saved copy is older than this get loaded when search opens. */
+        private const val SEARCH_FRESH_MS = 30 * 60 * 1000L
     }
 }
