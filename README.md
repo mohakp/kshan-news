@@ -32,13 +32,13 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 | Business | Indian Express, Hindustan Times, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics), CNBC (International), Reuters |
 | Tech | Indian Express, Hindustan Times, Times of India (Gadgets), Bloomberg (Technology) |
 | Sports | Indian Express, Hindustan Times (Sports, Cricket), Times of India |
-| World | Indian Express, Hindustan Times, BBC News, Al Jazeera, DW, France 24, South China Morning Post, The Guardian, Semafor, Axios, Financial Times, Bloomberg (Politics), Reuters |
+| World | Indian Express, Hindustan Times, BBC News, Al Jazeera, DW, France 24, WION, The Guardian, Semafor, Axios, Financial Times, Bloomberg (Politics), Reuters |
 | Science | Indian Express (Science, Health), Times of India (Science) |
 | Near you | Google News searches for your town and its district, plus the nearest big city's own Times of India and Hindustan Times pages, plus ABP Majha for Mumbai, Pune, Nagpur, Nashik, Kolhapur, Chhatrapati Sambhajinagar and Beed (and TV9 Marathi for Pune) |
 | मराठी | TV9 Marathi, ABP Majha (home and Maharashtra), Pudhari, Saam TV, Lokmat, Sakal, Loksatta and Maharashtra Times (both through Google News) |
 | Entertainment | Indian Express, Hindustan Times, Times of India |
 
-Many Bloomberg and Financial Times stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, and Loksatta, Maharashtra Times and ThePrint have no feed that loads in a news reader, so their stories come from Google News searches limited to their sites. Google News cards show the headline and the real publisher's name, and open the story through Google News. The Hindu is left out everywhere, including stories that a Google News search brings in.
+Many Bloomberg and Financial Times stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, and Loksatta, Maharashtra Times, ThePrint and WION have no feed that loads in a news reader, so their stories come from Google News searches limited to their sites. Google News cards show the headline and the real publisher's name, and open the story through Google News. The Hindu is left out everywhere, including stories that a Google News search brings in.
 
 ### Feed check
 

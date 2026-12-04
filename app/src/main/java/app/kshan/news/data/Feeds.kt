@@ -84,7 +84,8 @@ enum class Category(val label: String, val feeds: List<Feed>) {
             Feed("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
             Feed("DW", "https://rss.dw.com/rdf/rss-en-world"),
             Feed("France 24", "https://www.france24.com/en/rss"),
-            Feed("South China Morning Post", "https://www.scmp.com/rss/91/feed"),
+            // WION offers no RSS feed, so its world headlines come through Google News.
+            Feed("WION", "https://news.google.com/rss/search?q=when:24h+site:wionews.com/world&hl=en-IN&gl=IN&ceid=IN:en"),
             Feed("The Guardian", "https://www.theguardian.com/world/rss"),
             Feed("Semafor", "https://www.semafor.com/rss.xml"),
             Feed("Axios", "https://api.axios.com/feed/top/"),
