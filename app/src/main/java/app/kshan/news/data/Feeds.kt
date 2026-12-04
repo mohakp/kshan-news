@@ -18,7 +18,6 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     TOP(
         "Top",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/feed/"),
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml"),
@@ -33,15 +32,17 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     INDIA(
         "India",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/national/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/india/feed/"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
+            Feed("NDTV", "https://feeds.feedburner.com/ndtvnews-india-news"),
         )
     ),
     BUSINESS(
         "Business",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/business/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/business/feed/"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/business/rssfeed.xml"),
             Feed("Business Standard", "https://www.business-standard.com/rss/latest.rss"),
             Feed("Moneycontrol", "https://www.moneycontrol.com/rss/business.xml"),
             Feed("Moneycontrol", "https://www.moneycontrol.com/rss/marketreports.xml"),
@@ -54,25 +55,26 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     TECH(
         "Tech",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/technology/feed"),
-            Feed("The Hindu", "https://www.thehindu.com/sci-tech/technology/gadgets/feeder/default.rss"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/technology/rssfeed.xml"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/technology/news.rss"),
         )
     ),
     SPORTS(
         "Sports",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/sport/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/sports/feed/"),
-            Feed("The Hindu", "https://www.thehindu.com/sport/cricket/feeder/default.rss"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/sports/rssfeed.xml"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cricket/rssfeed.xml"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms"),
         )
     ),
     WORLD(
         "World",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/international/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/world/feed/"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/world-news/rssfeed.xml"),
             Feed("Bloomberg", "https://www.bloomberg.com/feeds/politics/news.rss"),
             Feed("Reuters", "https://news.google.com/rss/search?q=when:24h+site:reuters.com/world&hl=en-IN&gl=IN&ceid=IN:en"),
         )
@@ -80,8 +82,9 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     SCIENCE(
         "Science",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/sci-tech/science/feeder/default.rss"),
-            Feed("The Hindu", "https://www.thehindu.com/sci-tech/health/feeder/default.rss"),
+            Feed("Indian Express", "https://indianexpress.com/section/technology/science/feed/"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128672765.cms"),
+            Feed("Indian Express", "https://indianexpress.com/section/lifestyle/health/feed/"),
         )
     ),
     MARATHI(
@@ -98,8 +101,9 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     ENTERTAINMENT(
         "Entertainment",
         listOf(
-            Feed("The Hindu", "https://www.thehindu.com/entertainment/feeder/default.rss"),
             Feed("Indian Express", "https://indianexpress.com/section/entertainment/feed"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/entertainment/rssfeed.xml"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/1081479906.cms"),
         )
     ),
 }

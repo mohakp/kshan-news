@@ -27,18 +27,18 @@ Public RSS feeds that Indian publishers offer for news readers. No API key, no a
 
 | Category | Feeds |
 |---|---|
-| Top | The Hindu, Indian Express, Times of India, Hindustan Times, NDTV, Moneycontrol |
-| India | The Hindu (National), Indian Express (India) |
-| Business | The Hindu, Indian Express, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics), Reuters |
-| Tech | The Hindu (Technology, Gadgets), Indian Express, Bloomberg (Technology) |
-| Sports | The Hindu (Sport, Cricket), Indian Express |
-| World | The Hindu (International), Indian Express, Bloomberg (Politics), Reuters |
-| Science | The Hindu (Science, Health) |
-| Near you | Google News searches for your town and its district, plus the nearest big city's own Times of India, Hindustan Times and The Hindu pages (and TV9 Marathi for Pune) |
+| Top | Indian Express, Times of India, Hindustan Times, NDTV, Moneycontrol |
+| India | Indian Express, Hindustan Times, Times of India, NDTV |
+| Business | Indian Express, Hindustan Times, Business Standard, Moneycontrol (Business, Markets, Economy), Bloomberg (Markets, Economics), Reuters |
+| Tech | Indian Express, Hindustan Times, Times of India (Gadgets), Bloomberg (Technology) |
+| Sports | Indian Express, Hindustan Times (Sports, Cricket), Times of India |
+| World | Indian Express, Hindustan Times, Bloomberg (Politics), Reuters |
+| Science | Indian Express (Science, Health), Times of India (Science) |
+| Near you | Google News searches for your town and its district, plus the nearest big city's own Times of India and Hindustan Times pages (and TV9 Marathi for Pune) |
 | मराठी | TV9 Marathi, ABP Majha, Pudhari, Saam TV, Loksatta (through Google News) |
-| Entertainment | The Hindu, Indian Express |
+| Entertainment | Indian Express, Hindustan Times, Times of India |
 
-Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, and Loksatta turns away news-reader apps, so their stories come from Google News searches limited to their sites. Google News cards show the headline and the real publisher's name, and open the story through Google News.
+Many Bloomberg stories are for subscribers, so the full article may ask you to sign in. Reuters stopped offering public RSS feeds in 2020, and Loksatta turns away news-reader apps, so their stories come from Google News searches limited to their sites. Google News cards show the headline and the real publisher's name, and open the story through Google News. The Hindu is left out everywhere, including stories that a Google News search brings in.
 
 ### Feed check
 

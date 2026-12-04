@@ -41,6 +41,7 @@ class NewsRepository(context: Context) {
             ?.let { feed ->
                 // Re-check saved addresses, in case they were saved by an older version.
                 feed.copy(articles = feed.articles.mapNotNull { a ->
+                    if (HiddenSources.isHidden(a.source, a.link)) return@mapNotNull null
                     val link = TextUtils.safeWebUrl(a.link) ?: return@mapNotNull null
                     a.copy(link = link, imageUrl = TextUtils.safeWebUrl(a.imageUrl, upgradeToHttps = true))
                 })
@@ -71,6 +72,7 @@ class NewsRepository(context: Context) {
             .mapNotNull { (feed, item) ->
                 // Google News names each story's own publisher; show that, not "Google News".
                 val source = item.sourceName ?: feed.source
+                if (HiddenSources.isHidden(source, item.link)) return@mapNotNull null
                 val title = TextUtils.cleanTitle(item.title, source)
                 val key = TextUtils.dedupeKey(title)
                 if (!seenLinks.add(item.link) || !seenTitles.add(key)) return@mapNotNull null

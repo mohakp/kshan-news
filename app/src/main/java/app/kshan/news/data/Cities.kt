@@ -61,12 +61,10 @@ object Cities {
         City("Mumbai", 19.0760, 72.8777, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128838597.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/mumbai/feeder/default.rss"),
         )),
         City("Delhi", 28.6139, 77.2090, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128839596.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/delhi-news/rssfeed.xml"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Delhi/feeder/default.rss"),
         )),
         City("Noida", 28.5355, 77.3910, listOf(
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml"),
@@ -76,20 +74,17 @@ object Cities {
         )),
         City("Bengaluru", 12.9716, 77.5946, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128833038.cms"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/bengaluru-news/rssfeed.xml"),
         )),
         City("Hyderabad", 17.3850, 78.4867, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128816011.cms"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss"),
         )),
         City("Chennai", 13.0827, 80.2707, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/2950623.cms"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/chennai/feeder/default.rss"),
         )),
         City("Kolkata", 22.5726, 88.3639, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128830821.cms"),
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/kolkata/feeder/default.rss"),
+            Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/kolkata-news/rssfeed.xml"),
         )),
         City("Ahmedabad", 23.0225, 72.5714, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128821153.cms"),
@@ -108,27 +103,17 @@ object Cities {
         City("Nagpur", 21.1458, 79.0882, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/442002.cms"),
         )),
-        City("Kochi", 9.9312, 76.2673, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Kochi/feeder/default.rss"),
-        )),
+        City("Kochi", 9.9312, 76.2673),
         City("Thiruvananthapuram", 8.5241, 76.9366, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Thiruvananthapuram/feeder/default.rss"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/878156304.cms"),
         )),
         City("Coimbatore", 11.0168, 76.9558, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Coimbatore/feeder/default.rss"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/7503091.cms"),
         )),
-        City("Madurai", 9.9252, 78.1198, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Madurai/feeder/default.rss"),
-        )),
-        City("Visakhapatnam", 17.6868, 83.2185, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Visakhapatnam/feeder/default.rss"),
-        )),
-        City("Vijayawada", 16.5062, 80.6480, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Vijayawada/feeder/default.rss"),
-        )),
-        City("Mangaluru", 12.9141, 74.8560, listOf(
-            Feed("The Hindu", "https://www.thehindu.com/news/cities/Mangalore/feeder/default.rss"),
-        )),
+        City("Madurai", 9.9252, 78.1198),
+        City("Visakhapatnam", 17.6868, 83.2185),
+        City("Vijayawada", 16.5062, 80.6480),
+        City("Mangaluru", 12.9141, 74.8560),
         City("Patna", 25.5941, 85.1376),
         City("Nashik", 19.9975, 73.7898),
         City("Kolhapur", 16.7050, 74.2433),
