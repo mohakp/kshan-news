@@ -31,7 +31,9 @@ import app.kshan.news.data.TextUtils
 import app.kshan.news.data.feedSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -61,7 +63,36 @@ class HeadlinesWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) Widgets.refreshNow(context)
+        if (intent.action == ACTION_REFRESH) refreshFromTap(context)
+    }
+
+    /**
+     * The refresh button: say "Updating" at once, load Top right here, and redraw. Waiting for
+     * a background job instead could leave the button looking dead, because some phones hold
+     * background work back for minutes to save battery.
+     */
+    private fun refreshFromTap(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Widgets.showUpdating(context)
+                val city = Settings(context).savedCity()
+                val load = CoroutineScope(Dispatchers.IO).async {
+                    runCatching { NewsRepository(context).refresh(Category.TOP.feedSet(city)) }.isSuccess
+                }
+                when (withTimeoutOrNull(TAP_WAIT_MS) { load.await() }) {
+                    true -> Widgets.update(context)
+                    false -> Widgets.update(context, note = "Couldn't update")
+                    null -> {
+                        // Slow connection: show what we have and finish in the background.
+                        Widgets.update(context, note = "Still updating")
+                        Widgets.refreshNow(context)
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     private fun showSavedCopy(context: Context) {
@@ -77,6 +108,8 @@ class HeadlinesWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.kshan.news.widget.REFRESH"
+        /** How long a tap waits for fresh headlines; the system allows a tap's work about ten seconds. */
+        private const val TAP_WAIT_MS = 8_000L
         const val ACTION_OPEN_STORY = "app.kshan.news.OPEN_STORY"
         const val EXTRA_STORY_ID = "story_id"
     }
@@ -116,8 +149,17 @@ object Widgets {
 
     private fun online() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Redraws every widget from the Top stories saved on the phone. */
-    suspend fun update(context: Context) = withContext(Dispatchers.IO) {
+    /** Shows "Updating" in place of the time while the refresh button's load runs. */
+    fun showUpdating(context: Context) {
+        val ids = ids(context)
+        if (ids.isEmpty()) return
+        val views = RemoteViews(context.packageName, R.layout.widget_headlines)
+        views.setTextViewText(R.id.widget_subtitle, "Updating\u2026")
+        AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(ids, views)
+    }
+
+    /** Redraws every widget from the Top stories saved on the phone, with an optional [note] after the time. */
+    suspend fun update(context: Context, note: String? = null) = withContext(Dispatchers.IO) {
         val ids = ids(context)
         if (ids.isEmpty()) return@withContext
         val city = Settings(context).savedCity()
@@ -129,6 +171,7 @@ object Widgets {
             add("Top")
             city?.let { add(it.name) }
             feed?.let { add(DateFormat.getTimeFormat(context).format(Date(it.fetchedAt))) }
+            note?.let { add(it) }
         }.joinToString(" · ")
 
         val manager = AppWidgetManager.getInstance(context)
