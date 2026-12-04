@@ -138,16 +138,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Back in the app: quietly check for newer stories if these are getting old, then keep
-     * checking every few minutes while the app is on screen.
+     * Back in the app: quietly check for newer stories, then keep checking every minute
+     * while the app is on screen, about as often as social apps show their new-posts pill.
      */
     fun onResume() {
-        checkQuietly(STALE_AFTER_MS, whileReading = false)
+        checkQuietly(POLL_EVERY_MS, whileReading = false)
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             while (true) {
                 delay(POLL_EVERY_MS)
-                checkQuietly(POLL_EVERY_MS - 30_000L, whileReading = true)
+                checkQuietly(POLL_EVERY_MS / 2, whileReading = true)
             }
         }
     }
@@ -181,7 +181,8 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
      * the regular check while they're reading, new stories show as a pill they can tap.
      */
     private suspend fun load(set: FeedSet, byReader: Boolean, whileReading: Boolean = false) {
-        _state.update { it.copy(isRefreshing = true, error = null) }
+        // The regular check while reading runs without the progress bar, so it doesn't flicker.
+        if (!whileReading) _state.update { it.copy(isRefreshing = true, error = null) }
         try {
             val feed = repository.refresh(set)
             _state.update {
@@ -310,6 +311,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val STALE_AFTER_MS = 10 * 60 * 1000L
-        private const val POLL_EVERY_MS = 5 * 60 * 1000L
+        private const val POLL_EVERY_MS = 60 * 1000L
     }
 }
