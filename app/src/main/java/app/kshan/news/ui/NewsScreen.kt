@@ -57,6 +57,12 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.heightIn
 import app.kshan.news.data.ALL_SOURCES
+import app.kshan.news.data.Speech
+import android.widget.Toast
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.delay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
@@ -126,10 +132,33 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
         }
     }
 
+    // Listen mode: the phone reads each card aloud and moves on to the next.
+    var listening by rememberSaveable { mutableStateOf(false) }
+    val narrator = remember { lazy { Narrator(context) } }
+    DisposableEffect(Unit) {
+        onDispose { if (narrator.isInitialized()) narrator.value.shutdown() }
+    }
+    // Keep the screen on while reading aloud, so the cards keep moving.
+    val view = LocalView.current
+    DisposableEffect(listening) {
+        view.keepScreenOn = listening
+        onDispose { view.keepScreenOn = false }
+    }
+    val listen = Listen(
+        on = listening,
+        narrator = { narrator.value },
+        onChange = { listening = it },
+        onProblem = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+    )
+
     // While the app is on screen, check quietly for newer stories every few minutes.
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
-        onPauseOrDispose { viewModel.onPause() }
+        onPauseOrDispose {
+            viewModel.onPause()
+            // Leaving the app (or opening a story) stops reading aloud.
+            listening = false
+        }
     }
 
     var showAlertDialog by rememberSaveable { mutableStateOf(false) }
@@ -256,6 +285,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                         onPageChanged = {},
                         onJumpToTop = {},
                         onRefresh = {},
+                        listen = listen,
                     )
                     state.searchLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else -> EmptyState(
@@ -288,6 +318,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                     onPageChanged = viewModel::onPageChanged,
                     onJumpToTop = viewModel::jumpToTop,
                     onRefresh = viewModel::refresh,
+                    listen = listen,
                 )
                 state.isLoading || state.isRefreshing -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> EmptyState(
@@ -341,9 +372,29 @@ private fun StoryPager(
     onPageChanged: (Int) -> Unit,
     onJumpToTop: () -> Unit,
     onRefresh: () -> Unit,
+    listen: Listen,
 ) {
     // One extra page at the end says you're all caught up.
     val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
+
+    // Listen mode: read the card on screen, then move to the next. A swipe starts the new card.
+    val page = pagerState.currentPage
+    val onCard = articles.getOrNull(page)
+    LaunchedEffect(listen.on, page, onCard?.id) {
+        if (!listen.on) return@LaunchedEffect
+        if (onCard == null) {
+            listen.onChange(false)
+            return@LaunchedEffect
+        }
+        val narrator = listen.narrator()
+        if (!narrator.say(Speech.forCard(onCard), Speech.isMarathi(onCard.title))) {
+            narrator.problem?.let(listen.onProblem)
+            listen.onChange(false)
+            return@LaunchedEffect
+        }
+        delay(LISTEN_GAP_MS)
+        if (page + 1 < articles.size) pagerState.animateScrollToPage(page + 1) else listen.onChange(false)
+    }
 
     // Going to a new category starts at the top.
     LaunchedEffect(pagerKey) { pagerState.scrollToPage(0) }
@@ -400,6 +451,55 @@ private fun StoryPager(
                 .align(Alignment.TopCenter)
                 .padding(top = 12.dp),
         )
+        if (onCard != null || listen.on) {
+            ListenButton(
+                on = listen.on,
+                onClick = { listen.onChange(!listen.on) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 12.dp),
+            )
+        }
+    }
+}
+
+/** Listen mode's state, handed to whichever list of stories is showing. */
+private class Listen(
+    val on: Boolean,
+    val narrator: () -> Narrator,
+    val onChange: (Boolean) -> Unit,
+    val onProblem: (String) -> Unit,
+)
+
+/** A short pause between cards, so one story doesn't run into the next. */
+private const val LISTEN_GAP_MS = 600L
+
+/** "Listen" over the picture; while reading aloud it becomes "Stop". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListenButton(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        color = if (on) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f),
+        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else Color.White,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        ) {
+            Icon(
+                painterResource(if (on) app.kshan.news.R.drawable.ic_stop else app.kshan.news.R.drawable.ic_headphones),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (on) "Stop" else "Listen",
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 }
 
