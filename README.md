@@ -8,10 +8,12 @@ Android only. Written in Kotlin with Jetpack Compose.
 
 - **One story per screen.** Full-screen cards in a vertical pager. Swipe up for the next one.
 - **Short summaries.** The summary comes from the publisher's own feed text, trimmed to about 60 words at a sentence break.
-- **Categories.** Top, Near you, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
+- **Categories.** Top, Near you, Saved, India, Business, Tech, Sports, World, Science, मराठी (Marathi) and Entertainment.
 - **News from where you are.** On first launch the app asks for approximate location and names the town or suburb with Android's geocoder, so it works anywhere. That place gets its own tab with Google News for the town and its district, plus the local papers of a big city within 50 km. Top mixes in two of those papers. If you say no, type any town or pick one of about 40 cities. The approximate spot stays on the phone, apart from the lookup by Android's geocoder (Google's location service on most phones); only the place's name goes into the news search.
 - **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
 - **Share.** Sends the headline and link to any app.
+- **Save for later.** The bookmark on each card keeps the story in the Saved tab, newest first, up to 500 stories. The headline and summary are kept on the phone, so they're there offline; the full story still needs a connection.
+- **Morning headlines.** The bell at the top sets a daily notification with the top three stories, at a time from 6:00 to 9:00 AM. It uses Android's WorkManager, so the phone may deliver it a few minutes late to save battery. On Android 13 and up it asks for permission to show notifications when you turn it on.
 - **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
 - **Fills in gaps.** If a feed has no picture or only a one-line description, the app reads the article page's own share picture and description (its Open Graph tags).
 - **Dark theme** throughout.

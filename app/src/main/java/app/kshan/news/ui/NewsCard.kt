@@ -26,9 +26,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.kshan.news.R
 import app.kshan.news.data.Article
 import app.kshan.news.data.TextUtils
 import coil.compose.SubcomposeAsyncImage
@@ -38,6 +40,8 @@ fun NewsCard(
     article: Article,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    isSaved: Boolean,
+    onToggleSave: () -> Unit,
     showSwipeHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -113,6 +117,13 @@ fun NewsCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = onToggleSave) {
+                    Icon(
+                        painterResource(if (isSaved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
+                        contentDescription = if (isSaved) "Remove from saved" else "Save to read later",
+                        tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = onShare) {
                     Icon(
                         Icons.Filled.Share,

@@ -1,10 +1,9 @@
 package app.kshan.news.ui
 
 import android.app.Application
-import android.content.Context
-import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.kshan.news.alert.MorningAlert
 import app.kshan.news.data.Article
 import app.kshan.news.data.Category
 import app.kshan.news.data.Cities
@@ -12,6 +11,8 @@ import app.kshan.news.data.City
 import app.kshan.news.data.FeedSet
 import app.kshan.news.data.LocationFinder
 import app.kshan.news.data.NewsRepository
+import app.kshan.news.data.SavedStories
+import app.kshan.news.data.Settings
 import app.kshan.news.data.feedSet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,54 +37,49 @@ data class NewsUiState(
     val isLocating: Boolean = false,
     /** Why we couldn't use their location, shown above the city list. */
     val locationNote: String? = null,
+    /** Ids of the stories the reader saved, to fill in the bookmark on each card. */
+    val savedIds: Set<String> = emptySet(),
+    /** Minutes after midnight for the morning headlines alert, or null when it's off. */
+    val alertMinutes: Int? = null,
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = NewsRepository(application)
-    private val prefs = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(NewsUiState(city = savedCity()))
+    private val settings = Settings(application)
+    private val saved = SavedStories(application)
+    private val _state = MutableStateFlow(
+        NewsUiState(city = settings.savedCity(), alertMinutes = settings.alertMinutes)
+    )
     val state: StateFlow<NewsUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
     private var locateJob: Job? = null
     private val enriching = HashSet<String>()
 
-    /** The place saved last time: a listed city, somewhere the location named, or a typed name. */
-    private fun savedCity(): City? {
-        val name = prefs.getString(KEY_CITY, null) ?: return null
-        val area = prefs.getString(KEY_AREA, null)
-        val lat = prefs.getString(KEY_LAT, null)?.toDoubleOrNull()
-        val lon = prefs.getString(KEY_LON, null)?.toDoubleOrNull()
-        return when {
-            lat != null && lon != null -> Cities.forPlace(name, area, lat, lon)
-            else -> Cities.forTyped(name)
-        }
-    }
-
-    private fun saveCity(city: City, from: String) = prefs.edit {
-        putString(KEY_CITY, city.name)
-        putString(KEY_CITY_FROM, from)
-        if (city.area != null) putString(KEY_AREA, city.area) else remove(KEY_AREA)
-        if (!city.lat.isNaN() && !city.lon.isNaN()) {
-            putString(KEY_LAT, city.lat.toString())
-            putString(KEY_LON, city.lon.toString())
-        } else {
-            remove(KEY_LAT)
-            remove(KEY_LON)
-        }
-    }
-
     /** Whether we've already asked for location once; we only ask on our own the first time. */
-    val askedForLocation: Boolean get() = prefs.getBoolean(KEY_ASKED, false)
+    val askedForLocation: Boolean get() = settings.askedForLocation
 
     init {
+        viewModelScope.launch {
+            saved.load()
+            saved.stories.collect { stories ->
+                _state.update { s ->
+                    val ids = stories.mapTo(HashSet()) { it.id }
+                    if (s.category == Category.SAVED) s.copy(articles = stories, savedIds = ids, isLoading = false, error = savedEmpty(stories))
+                    else s.copy(savedIds = ids)
+                }
+            }
+        }
         selectCategory(Category.TOP, force = true)
         // Follow the reader if they've moved, but only when they let the city come from location.
-        if (LocationFinder.hasPermission(application) && prefs.getString(KEY_CITY_FROM, FROM_GPS) == FROM_GPS) {
+        if (LocationFinder.hasPermission(application) && settings.cityFollowsLocation) {
             locate(quiet = true)
         }
     }
+
+    private fun savedEmpty(stories: List<Article>): String? =
+        if (stories.isEmpty()) "Save a story with the bookmark button and it shows up here, even offline." else null
 
     private fun currentSet(category: Category = _state.value.category): FeedSet =
         category.feedSet(_state.value.city)
@@ -101,9 +97,16 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                 pickingCity = needsCity,
                 isLocating = it.isLocating,
                 locationNote = it.locationNote,
+                savedIds = it.savedIds,
+                alertMinutes = it.alertMinutes,
             )
         }
         if (needsCity) return
+        if (category == Category.SAVED) {
+            val stories = saved.stories.value
+            _state.update { it.copy(articles = stories, isLoading = false, error = savedEmpty(stories)) }
+            return
+        }
         val set = currentSet(category)
         loadJob = viewModelScope.launch {
             val cached = repository.cached(set)
@@ -118,7 +121,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
-        if (_state.value.pickingCity) return
+        if (_state.value.pickingCity || _state.value.category == Category.SAVED) return
         val set = currentSet()
         loadJob?.cancel()
         loadJob = viewModelScope.launch { load(set) }
@@ -154,8 +157,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Called when a card comes on screen, to fill in a missing picture or a thin summary. */
     fun onArticleShown(article: Article) {
-        if (article.enriched || !enriching.add(article.id)) return
         val category = _state.value.category
+        // Saved stories stay as they were saved; there's no feed copy to update.
+        if (category == Category.SAVED) return
+        if (article.enriched || !enriching.add(article.id)) return
         val set = currentSet(category)
         viewModelScope.launch {
             val updated = runCatching { repository.enrich(set, article) }.getOrNull() ?: return@launch
@@ -166,14 +171,31 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- Saved stories ----
+
+    /** Saves the story to read later, or removes it if it's already saved. */
+    fun toggleSaved(article: Article) {
+        viewModelScope.launch { saved.toggle(article) }
+    }
+
+    // ---- Morning alert ----
+
+    /** Sets the morning headlines alert to [minutes] after midnight, or turns it off with null. */
+    fun setAlert(minutes: Int?) {
+        MorningAlert.set(getApplication(), minutes)
+        _state.update { it.copy(alertMinutes = minutes) }
+    }
+
     // ---- City and location ----
 
-    fun markAskedForLocation() = prefs.edit { putBoolean(KEY_ASKED, true) }
+    fun markAskedForLocation() {
+        settings.askedForLocation = true
+    }
 
     /** The answer to the location permission prompt. */
     fun onLocationPermission(granted: Boolean) {
         if (granted) {
-            prefs.edit { putString(KEY_CITY_FROM, FROM_GPS) }
+            settings.followLocation()
             locate(quiet = false)
         } else {
             _state.update {
@@ -189,7 +211,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun chooseCity(city: City) {
-        saveCity(city, FROM_PICK)
+        settings.saveCity(city, fromLocation = false)
         setCity(city)
     }
 
@@ -213,7 +235,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
             }
             _state.update { it.copy(isLocating = false, locationNote = if (quiet) null else note) }
             if (city != null) {
-                saveCity(city, FROM_GPS)
+                settings.saveCity(city, fromLocation = true)
                 if (city != _state.value.city) setCity(city) else _state.update { it.copy(pickingCity = false) }
             }
         }
@@ -230,13 +252,5 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val STALE_AFTER_MS = 10 * 60 * 1000L
-        private const val KEY_CITY = "city"
-        private const val KEY_CITY_FROM = "city_from"
-        private const val KEY_AREA = "city_area"
-        private const val KEY_LAT = "city_lat"
-        private const val KEY_LON = "city_lon"
-        private const val KEY_ASKED = "asked_location"
-        private const val FROM_GPS = "location"
-        private const val FROM_PICK = "picked"
     }
 }

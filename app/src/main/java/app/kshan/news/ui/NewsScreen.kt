@@ -1,6 +1,7 @@
 package app.kshan.news.ui
 
 import android.Manifest
+import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,9 @@ import androidx.core.net.toUri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,8 +38,11 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -54,7 +61,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.kshan.news.alert.MorningAlert
+import app.kshan.news.data.AlertTime
 import app.kshan.news.data.Article
 import app.kshan.news.data.Category
 import app.kshan.news.data.Cities
@@ -99,6 +110,15 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
         }
     }
 
+    var showAlertDialog by rememberSaveable { mutableStateOf(false) }
+    if (showAlertDialog) {
+        AlertDialogContent(
+            current = state.alertMinutes,
+            onPick = viewModel::setAlert,
+            onClose = { showAlertDialog = false },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -117,8 +137,18 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                                 Icon(Icons.Filled.LocationOn, contentDescription = "Change city")
                             }
                         }
-                        IconButton(onClick = viewModel::refresh, enabled = !state.isRefreshing) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                        IconButton(onClick = { showAlertDialog = true }) {
+                            Icon(
+                                Icons.Filled.Notifications,
+                                contentDescription = "Morning headlines alert",
+                                tint = if (state.alertMinutes != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (state.category != Category.SAVED) {
+                            IconButton(onClick = viewModel::refresh, enabled = !state.isRefreshing) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -133,7 +163,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                 if (state.isRefreshing && state.articles.isNotEmpty()) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                if (state.isOffline) {
+                if (state.isOffline && state.category != Category.SAVED) {
                     Text(
                         text = "You're offline. Showing saved stories.",
                         style = MaterialTheme.typography.labelMedium,
@@ -169,6 +199,9 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                     onShown = viewModel::onArticleShown,
                     onOpen = { openArticle(context, it.link) },
                     onShare = { shareArticle(context, it) },
+                    savedIds = state.savedIds,
+                    onToggleSave = viewModel::toggleSaved,
+                    endMessage = if (state.category == Category.SAVED) "That's all your saved stories." else null,
                     onRefresh = viewModel::refresh,
                 )
                 state.isLoading || state.isRefreshing -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -176,6 +209,7 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
                     message = state.error ?: "No stories yet.",
                     onRetry = viewModel::refresh,
                     modifier = Modifier.align(Alignment.Center),
+                    buttonLabel = if (state.category == Category.SAVED) null else "Try again",
                 )
             }
         }
@@ -214,6 +248,9 @@ private fun StoryPager(
     onShown: (Article) -> Unit,
     onOpen: (Article) -> Unit,
     onShare: (Article) -> Unit,
+    savedIds: Set<String>,
+    onToggleSave: (Article) -> Unit,
+    endMessage: String?,
     onRefresh: () -> Unit,
 ) {
     // One extra page at the end says you're all caught up.
@@ -239,8 +276,8 @@ private fun StoryPager(
         val article = articles.getOrNull(page)
         if (article == null) {
             EmptyState(
-                message = "You're all caught up.",
-                buttonLabel = "Check for new stories",
+                message = endMessage ?: "You're all caught up.",
+                buttonLabel = if (endMessage == null) "Check for new stories" else null,
                 onRetry = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -249,6 +286,8 @@ private fun StoryPager(
                 article = article,
                 onOpen = { onOpen(article) },
                 onShare = { onShare(article) },
+                isSaved = article.id in savedIds,
+                onToggleSave = { onToggleSave(article) },
                 showSwipeHint = page == 0,
             )
         }
@@ -338,7 +377,7 @@ private fun EmptyState(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    buttonLabel: String = "Try again",
+    buttonLabel: String? = "Try again",
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -351,9 +390,66 @@ private fun EmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text(buttonLabel) }
+        if (buttonLabel != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onRetry) { Text(buttonLabel) }
+        }
     }
+}
+
+/** Lets the reader pick when the morning headlines arrive, or turn them off. */
+@Composable
+private fun AlertDialogContent(current: Int?, onPick: (Int?) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    // Bumped after the permission prompt so the note below is worked out again.
+    var permissionAnswers by remember { mutableIntStateOf(0) }
+    val notificationPrompt = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionAnswers++
+    }
+    val blocked = remember(current, permissionAnswers) { current != null && !MorningAlert.canNotify(context) }
+
+    val pick = { minutes: Int? ->
+        onPick(minutes)
+        if (minutes != null && Build.VERSION.SDK_INT >= 33 && !MorningAlert.canNotify(context)) {
+            notificationPrompt.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionAnswers++
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+        title = { Text("Morning headlines") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "Get the top three stories as a notification each day.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                (listOf<Int?>(null) + AlertTime.choices).forEach { minutes ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pick(minutes) },
+                    ) {
+                        RadioButton(selected = current == minutes, onClick = { pick(minutes) })
+                        Text(if (minutes == null) "Off" else AlertTime.label(minutes))
+                    }
+                }
+                if (blocked) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Notifications are off for Kshan, so the alert can't show. Turn them on in your phone's settings for Kshan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+    )
 }
 
 private fun openArticle(context: Context, url: String) {

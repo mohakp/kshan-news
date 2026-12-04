@@ -28,6 +28,8 @@ enum class Category(val label: String, val feeds: List<Feed>) {
     ),
     /** News from the reader's city. Its feeds come from [City.localFeeds]. */
     LOCAL("Near you", emptyList()),
+    /** Stories the reader saved. They come from [SavedStories], not from a feed. */
+    SAVED("Saved", emptyList()),
     INDIA(
         "India",
         listOf(
