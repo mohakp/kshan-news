@@ -55,7 +55,7 @@ class CitiesTest {
         val top = Category.TOP.feedSet(pune)
         assertEquals("top-pune", top.key)
         assertEquals(Category.TOP.feeds.size + 2, top.feeds.size)
-        assertTrue(top.feeds.none { it.source == "TV9 Marathi" })
+        assertTrue(top.feeds.none { it.source in MARATHI_SOURCES })
         assertEquals("top", Category.TOP.feedSet(null).key)
         assertEquals(Category.MARATHI.feeds, Category.MARATHI.feedSet(pune).feeds)
     }
@@ -73,11 +73,18 @@ class CitiesTest {
     }
 
     @Test
-    fun smallTownFarFromListedCities() {
+    fun smallTownGetsItsDistrictPapers() {
         val place = Cities.forPlace("Ambejogai", "Beed", 18.7302, 76.3866)!!
         assertEquals("Ambejogai", place.name)
+        assertEquals(Cities.byName("Beed")!!.feeds, place.feeds)
+        assertEquals(place.feeds.size + 2, place.localFeeds().size) // plus Ambejogai and Beed searches
+    }
+
+    @Test
+    fun smallTownFarFromListedCities() {
+        val place = Cities.forPlace("Sironcha", "Gadchiroli", 18.8500, 79.9633)!!
         assertEquals(emptyList<Feed>(), place.feeds)
-        assertEquals(2, place.localFeeds().size) // Ambejogai and Beed searches
+        assertEquals(2, place.localFeeds().size) // Sironcha and Gadchiroli searches
     }
 
     @Test

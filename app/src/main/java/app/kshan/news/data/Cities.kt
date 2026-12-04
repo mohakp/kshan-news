@@ -57,10 +57,12 @@ object Cities {
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128821991.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/pune-news/rssfeed.xml"),
             Feed("TV9 Marathi", "https://www.tv9marathi.com/city/pune/feed"),
+            Feed("ABP Majha", "https://marathi.abplive.com/news/pune/feed"),
         )),
         City("Mumbai", 19.0760, 72.8777, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128838597.cms"),
             Feed("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml"),
+            Feed("ABP Majha", "https://marathi.abplive.com/news/mumbai/feed"),
         )),
         City("Delhi", 28.6139, 77.2090, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128839596.cms"),
@@ -102,6 +104,7 @@ object Cities {
         )),
         City("Nagpur", 21.1458, 79.0882, listOf(
             Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/442002.cms"),
+            Feed("ABP Majha", "https://marathi.abplive.com/news/nagpur/feed"),
         )),
         City("Kochi", 9.9312, 76.2673),
         City("Thiruvananthapuram", 8.5241, 76.9366, listOf(
@@ -115,9 +118,18 @@ object Cities {
         City("Vijayawada", 16.5062, 80.6480),
         City("Mangaluru", 12.9141, 74.8560),
         City("Patna", 25.5941, 85.1376),
-        City("Nashik", 19.9975, 73.7898),
-        City("Kolhapur", 16.7050, 74.2433),
-        City("Chhatrapati Sambhajinagar", 19.8762, 75.3433),
+        City("Nashik", 19.9975, 73.7898, listOf(
+            Feed("ABP Majha", "https://marathi.abplive.com/news/nashik/feed"),
+        )),
+        City("Kolhapur", 16.7050, 74.2433, listOf(
+            Feed("ABP Majha", "https://marathi.abplive.com/news/kolhapur/feed"),
+        )),
+        City("Chhatrapati Sambhajinagar", 19.8762, 75.3433, listOf(
+            Feed("ABP Majha", "https://marathi.abplive.com/news/chhatrapati-sambhaji-nagar/feed"),
+        )),
+        City("Beed", 18.9891, 75.7601, listOf(
+            Feed("ABP Majha", "https://marathi.abplive.com/news/beed/feed"),
+        )),
         City("Goa", 15.4909, 73.8278),
         City("Surat", 21.1702, 72.8311),
         City("Vadodara", 22.3072, 73.1812),
