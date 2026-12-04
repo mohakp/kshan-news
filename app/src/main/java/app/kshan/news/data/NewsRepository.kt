@@ -113,10 +113,10 @@ class NewsRepository(context: Context) {
                 client.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
                         // The <head> is near the top; don't download whole pages.
-                        val html = response.body?.source()?.let { src ->
+                        val html = response.body.source().let { src ->
                             src.request(HEAD_BYTES)
                             src.buffer.snapshot().utf8()
-                        }.orEmpty()
+                        }
                         val (image, desc) = TextUtils.parseOpenGraph(html)
                         updated = updated.copy(
                             imageUrl = article.imageUrl ?: image,
@@ -145,7 +145,7 @@ class NewsRepository(context: Context) {
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} from ${feed.source}")
-            val body = response.body ?: throw IOException("Empty response from ${feed.source}")
+            val body = response.body
             val bytes = body.source().use { src ->
                 // Refuse oversized responses instead of filling the phone's memory.
                 src.request(MAX_FEED_BYTES + 1)

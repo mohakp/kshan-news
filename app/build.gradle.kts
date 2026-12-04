@@ -1,8 +1,5 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -14,7 +11,7 @@ val sharedDebugKeystore = System.getenv("KSHAN_KEYSTORE_FILE")?.let { file(it) }
 
 android {
     namespace = "app.kshan.news"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.kshan.news"
@@ -66,12 +63,6 @@ android {
         textReport = true
         textOutput = file("build/reports/lint-results-debug.txt")
         checkReleaseBuilds = false
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

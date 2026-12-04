@@ -49,7 +49,7 @@ Each build is signed with the same key, kept in the `KSHAN_DEBUG_KEYSTORE` Actio
 
 ## Build it yourself
 
-You need Android Studio (Ladybug or newer) or JDK 17 with the Android SDK (API 36).
+You need a recent Android Studio, or JDK 17 with the Android SDK (API 37).
 
 ```bash
 git clone <this repo's URL>
@@ -75,7 +75,7 @@ Run the unit tests (feed parsing, summaries, dates) with:
 
 | Part | Choice |
 |---|---|
-| Language and UI | Kotlin 2.2, Jetpack Compose, Material 3 |
+| Language and UI | Kotlin 2.4, Jetpack Compose, Material 3 |
 | Swiping | Compose `VerticalPager` |
 | Networking | OkHttp |
 | Feed parsing | Android's `XmlPullParser` (RSS 2.0 and Atom) |
