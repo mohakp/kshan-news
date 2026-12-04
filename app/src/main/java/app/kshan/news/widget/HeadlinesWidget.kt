@@ -6,9 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
 import android.text.format.DateFormat
+import android.view.View
 import android.widget.RemoteViews
-import androidx.core.widget.RemoteViewsCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -41,6 +43,11 @@ class HeadlinesWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         Widgets.schedule(context)
+        showSavedCopy(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        // Resized: redraw with as many headlines as now fit.
         showSavedCopy(context)
     }
 
@@ -79,6 +86,7 @@ object Widgets {
     private const val PERIODIC_WORK = "widget-refresh"
     private const val NOW_WORK = "widget-refresh-now"
     private const val MAX_STORIES = 15
+    private const val OPEN_REQUEST_BASE = 100
     private val json = Json { ignoreUnknownKeys = true }
     private val listSerializer = ListSerializer(Article.serializer())
 
@@ -147,31 +155,42 @@ object Widgets {
         )
         views.setOnClickPendingIntent(R.id.widget_refresh, refresh)
 
-        // Each row fills in its story's id; the app looks the link up itself.
-        val openStory = PendingIntent.getActivity(
-            context,
-            1,
-            Intent(context, MainActivity::class.java).setAction(HeadlinesWidget.ACTION_OPEN_STORY),
-            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        views.setPendingIntentTemplate(R.id.widget_list, openStory)
-
-        val items = RemoteViewsCompat.RemoteCollectionItems.Builder()
-            .setHasStableIds(true)
-            .setViewTypeCount(1)
-        stories.forEachIndexed { index, story ->
+        // Show only the rows that fit whole, so none is cut off at the bottom.
+        val rows = WidgetLayout.rowsThatFit(heightDp(context, widgetId), context.resources.configuration.fontScale)
+        views.removeAllViews(R.id.widget_rows)
+        val shown = stories.take(rows)
+        shown.forEachIndexed { index, story ->
             val row = RemoteViews(context.packageName, R.layout.widget_headline_item)
+            row.setViewVisibility(R.id.item_divider, if (index == 0) View.GONE else View.VISIBLE)
             row.setTextViewText(R.id.item_title, story.title)
             row.setTextViewText(
                 R.id.item_meta,
                 listOf(story.source, TextUtils.timeAgo(story.publishedAt)).filter { it.isNotBlank() }.joinToString(" · "),
             )
-            row.setOnClickFillInIntent(R.id.item_root, Intent().putExtra(HeadlinesWidget.EXTRA_STORY_ID, story.id))
-            items.addItem(story.id.toLongOrNull(16) ?: index.toLong(), row)
+            // Only the story's id goes out; the app looks the link up from what the widget showed.
+            val open = PendingIntent.getActivity(
+                context,
+                OPEN_REQUEST_BASE + index,
+                Intent(context, MainActivity::class.java)
+                    .setAction(HeadlinesWidget.ACTION_OPEN_STORY)
+                    .putExtra(HeadlinesWidget.EXTRA_STORY_ID, story.id),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            row.setOnClickPendingIntent(R.id.item_root, open)
+            views.addView(R.id.widget_rows, row)
         }
-        RemoteViewsCompat.setRemoteAdapter(context, views, widgetId, R.id.widget_list, items.build())
-        views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+        views.setViewVisibility(R.id.widget_rows, if (shown.isEmpty()) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.widget_empty, if (shown.isEmpty()) View.VISIBLE else View.GONE)
         return views
+    }
+
+    /** The widget's height in dp as the launcher reports it: the taller size when upright. */
+    private fun heightDp(context: Context, widgetId: Int): Int {
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        val upright = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        return options.getInt(
+            if (upright) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+        )
     }
 
     private fun shownFile(context: Context) = File(File(context.filesDir, "widget").apply { mkdirs() }, "shown.json")

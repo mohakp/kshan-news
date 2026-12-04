@@ -14,7 +14,7 @@ Android only. Written in Kotlin with Jetpack Compose.
 - **Full story in one tap.** Opens the publisher's page in a Chrome Custom Tab, so you're always reading the original.
 - **Share.** Sends the headline and link to any app.
 - **Search.** The magnifier searches headlines, summaries and source names across every tab and your saved stories. Tabs you haven't opened lately are loaded first so search covers them.
-- **Home-screen widget.** "Kshan headlines" shows the latest Top stories (with your city's papers) as a scrolling list, refreshed every 30 minutes and whenever the app loads Top. Tap a headline to read it, or the refresh button to check now.
+- **Home-screen widget.** "Kshan headlines" shows the latest Top stories (with your city's papers), as many as fit whole at its size, refreshed every 30 minutes and whenever the app loads Top. Tap a headline to read it, or the refresh button to check now.
 - **Save for later.** The bookmark on each card keeps the story in the Saved tab, newest first, up to 500 stories. The headline and summary are kept on the phone, so they're there offline; the full story still needs a connection.
 - **Morning headlines.** The bell at the top sets a daily notification with the top three stories, at a time from 6:00 to 9:00 AM. It uses Android's WorkManager, so the phone may deliver it a few minutes late to save battery. On Android 13 and up it asks for permission to show notifications when you turn it on.
 - **Works offline.** Each category's stories are saved on the phone, so the last batch is still there without a connection.
