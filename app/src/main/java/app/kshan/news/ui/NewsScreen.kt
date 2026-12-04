@@ -120,10 +120,10 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
         }
     }
 
-    // Coming back to the app checks quietly for newer stories.
+    // While the app is on screen, check quietly for newer stories every few minutes.
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
-        onPauseOrDispose { }
+        onPauseOrDispose { viewModel.onPause() }
     }
 
     var showAlertDialog by rememberSaveable { mutableStateOf(false) }

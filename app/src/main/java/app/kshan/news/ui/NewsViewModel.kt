@@ -15,6 +15,7 @@ import app.kshan.news.data.SavedStories
 import app.kshan.news.data.Settings
 import app.kshan.news.data.feedSet
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     private var loadJob: Job? = null
     private var locateJob: Job? = null
+    private var pollJob: Job? = null
     private val enriching = HashSet<String>()
     /** Which card the reader is on, so a background refresh knows whether to jump or show a pill. */
     private var readingPage = 0
@@ -135,13 +137,33 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         loadJob = viewModelScope.launch { load(set, byReader = true) }
     }
 
-    /** Back in the app: quietly check for newer stories if these are getting old. */
+    /**
+     * Back in the app: quietly check for newer stories if these are getting old, then keep
+     * checking every few minutes while the app is on screen.
+     */
     fun onResume() {
+        checkQuietly(STALE_AFTER_MS, whileReading = false)
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            while (true) {
+                delay(POLL_EVERY_MS)
+                checkQuietly(POLL_EVERY_MS - 30_000L, whileReading = true)
+            }
+        }
+    }
+
+    /** The app went to the background; stop checking. */
+    fun onPause() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    private fun checkQuietly(olderThanMs: Long, whileReading: Boolean) {
         val s = _state.value
         if (loadJob?.isActive == true || s.pickingCity || s.category == Category.SAVED || s.isRefreshing) return
-        if (s.lastUpdated == 0L || System.currentTimeMillis() - s.lastUpdated < STALE_AFTER_MS) return
+        if (s.lastUpdated == 0L || System.currentTimeMillis() - s.lastUpdated < olderThanMs) return
         val set = currentSet()
-        loadJob = viewModelScope.launch { load(set, byReader = false) }
+        loadJob = viewModelScope.launch { load(set, byReader = false, whileReading = whileReading) }
     }
 
     /** The card on screen changed. */
@@ -154,17 +176,18 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     fun jumpToTop() = _state.update { it.copy(scrollToTop = it.scrollToTop + 1, newStories = 0) }
 
     /**
-     * Loads [set]. After a refresh the reader asked for, or when they're still on the first card,
-     * the stories go back to the top. Otherwise new stories show as a pill they can tap.
+     * Loads [set]. After a refresh the reader asked for, or when they've only just opened the
+     * stories and are on the first card, the stories go back to the top. Otherwise, including
+     * the regular check while they're reading, new stories show as a pill they can tap.
      */
-    private suspend fun load(set: FeedSet, byReader: Boolean) {
+    private suspend fun load(set: FeedSet, byReader: Boolean, whileReading: Boolean = false) {
         _state.update { it.copy(isRefreshing = true, error = null) }
         try {
             val feed = repository.refresh(set)
             _state.update {
                 val before = it.articles.mapTo(HashSet()) { a -> a.id }
                 val added = if (before.isEmpty()) 0 else feed.articles.count { a -> a.id !in before }
-                val jump = byReader || readingPage == 0
+                val jump = byReader || (readingPage == 0 && !whileReading) || before.isEmpty()
                 it.copy(
                     scrollToTop = if (jump) it.scrollToTop + 1 else it.scrollToTop,
                     newStories = if (jump) 0 else it.newStories + added,
@@ -287,5 +310,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val STALE_AFTER_MS = 10 * 60 * 1000L
+        private const val POLL_EVERY_MS = 5 * 60 * 1000L
     }
 }
