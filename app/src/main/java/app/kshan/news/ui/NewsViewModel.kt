@@ -159,8 +159,10 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(articles = shown, isLoading = false, lastUpdated = cached.fetchedAt, error = noneShown(shown, cached.articles))
                 }
             }
-            val stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > STALE_AFTER_MS
-            if (stale) load(set, byReader = false)
+            // A copy more than a minute old is checked again straight away, so each tab is as
+            // fresh as the one the reader came from. Still on the first card, so no pill.
+            val stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > POLL_EVERY_MS
+            if (stale) load(set, byReader = false, showProgress = cached == null)
         }
     }
 
@@ -206,24 +208,42 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         if (page == 0 && _state.value.newStories > 0) _state.update { it.copy(newStories = 0) }
     }
 
-    /** The reader tapped the new-stories pill. */
-    fun jumpToTop() = _state.update { it.copy(scrollToTop = it.scrollToTop + 1, newStories = 0) }
+    /** The reader tapped the new-stories pill: back to the first card, and load this tab afresh. */
+    fun jumpToTop() {
+        _state.update { it.copy(scrollToTop = it.scrollToTop + 1, newStories = 0) }
+        refresh()
+    }
 
     /**
      * Loads [set]. After a refresh the reader asked for, or when they've only just opened the
      * stories and are on the first card, the stories go back to the top. Otherwise, including
      * the regular check while they're reading, new stories show as a pill they can tap.
      */
-    private suspend fun load(set: FeedSet, byReader: Boolean, whileReading: Boolean = false) {
+    private suspend fun load(
+        set: FeedSet,
+        byReader: Boolean,
+        whileReading: Boolean = false,
+        showProgress: Boolean = !whileReading,
+    ) {
+        if (currentSet().key != set.key) return
         // The regular check while reading runs without the progress bar, so it doesn't flicker.
-        if (!whileReading) _state.update { it.copy(isRefreshing = true, error = null) }
+        if (showProgress) _state.update { it.copy(isRefreshing = true, error = null) }
         try {
             val feed = repository.refresh(set)
+            // The reader moved to another tab while this one loaded: its stories, and its count
+            // of new ones, don't belong on the tab now showing. They're saved for next time.
+            if (currentSet().key != set.key) {
+                if (set.key.startsWith("top")) updateWidget()
+                return
+            }
+            // A story counts as new only if no paper's copy of it was here before, so a merged
+            // card that now leads with another paper's copy isn't counted again.
+            val known = loaded.mapTo(HashSet()) { a -> a.id }
             loaded = feed.articles
             val shown = cards(feed.articles)
             _state.update {
                 val before = it.articles.mapTo(HashSet()) { a -> a.id }
-                val added = if (before.isEmpty()) 0 else shown.count { a -> a.id !in before }
+                val added = if (before.isEmpty()) 0 else shown.count { a -> a.id !in before && a.id !in known }
                 val jump = byReader || (readingPage == 0 && !whileReading) || before.isEmpty()
                 it.copy(
                     scrollToTop = if (jump) it.scrollToTop + 1 else it.scrollToTop,
@@ -436,7 +456,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        private const val STALE_AFTER_MS = 10 * 60 * 1000L
         private const val POLL_EVERY_MS = 60 * 1000L
         /** Tabs whose saved copy is older than this get loaded when search opens. */
         private const val SEARCH_FRESH_MS = 30 * 60 * 1000L
