@@ -32,9 +32,16 @@ object Stories {
         "under", "before", "against", "between", "during", "via", "per", "report", "reports",
     )
 
-    /** The cards for [articles] (newest first), without [hidden] papers and with duplicates merged. */
-    fun arrange(articles: List<Article>, hidden: Set<String>): List<Article> =
-        merge(articles.filter { it.source !in hidden })
+    /**
+     * The cards for [articles] (newest first), without [hidden] papers, with duplicates merged
+     * and with stories about [fewer] moved down (see [Topics.quieten]).
+     */
+    fun arrange(
+        articles: List<Article>,
+        hidden: Set<String>,
+        fewer: Set<Topic> = Topic.entries.toSet(),
+    ): List<Article> =
+        Topics.quieten(merge(articles.filter { it.source !in hidden }), fewer)
 
     /** The words of a headline that identify its story. */
     fun words(title: String): Set<String> =

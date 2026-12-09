@@ -13,6 +13,7 @@ import app.kshan.news.data.LocationFinder
 import app.kshan.news.data.NewsRepository
 import app.kshan.news.data.SavedStories
 import app.kshan.news.data.Search
+import app.kshan.news.data.Topic
 import app.kshan.news.data.Settings
 import app.kshan.news.data.Stories
 import app.kshan.news.data.feedSet
@@ -88,7 +89,11 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The cards for [articles]: switched-off papers left out, the same story from several papers merged. */
     private fun cards(articles: List<Article>): List<Article> =
-        Stories.arrange(articles, _state.value.hiddenSources)
+        Stories.arrange(articles, _state.value.hiddenSources, fewerOn(_state.value.category))
+
+    /** Fewer crime and film stories everywhere, except that the Entertainment tab keeps its films. */
+    private fun fewerOn(category: Category): Set<Topic> =
+        if (category == Category.ENTERTAINMENT) setOf(Topic.CRIME) else Topic.entries.toSet()
 
     /** Whether we've already asked for location once; we only ask on our own the first time. */
     val askedForLocation: Boolean get() = settings.askedForLocation
