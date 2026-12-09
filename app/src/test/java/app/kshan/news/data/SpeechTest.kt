@@ -38,4 +38,38 @@ class SpeechTest {
         val long = "word ".repeat(1000)
         assertTrue(Speech.forCard(card("Headline", long)).length <= 1500)
     }
+
+    @Test
+    fun headlineSummaryAndPaperAreReadAsSeparateParts() {
+        assertEquals(
+            listOf("RBI keeps rates unchanged.", "The repo rate stays at 5.5%.", "From Moneycontrol."),
+            Speech.parts(card("RBI keeps rates unchanged:", "The repo rate stays at 5.5%.", "Moneycontrol")),
+        )
+    }
+
+    @Test
+    fun aCutOffSummaryEndsAtItsLastFullSentence() {
+        assertEquals(
+            "BNP leader Tarique Rahman's aide has made a claim about the Awami League. He said leaders were meeting.",
+            Speech.cleanSummary("BNP leader Tarique Rahman's aide has made a claim about the Awami League. He said leaders were meeting. They were exploring the possibility of digging…"),
+        )
+        // No full sentence to fall back on: the cut-off word goes and the sentence ends there.
+        assertEquals(
+            "Ruhul Kabir Rizvi has alleged that Awami League leaders were exploring the possibility of.",
+            Speech.cleanSummary("Ruhul Kabir Rizvi has alleged that Awami League leaders were exploring the possibility of digging..."),
+        )
+    }
+
+    @Test
+    fun linksSymbolsAndFeedFooterAreNotReadOut() {
+        assertEquals(
+            "Sensex rises, markets cheer.",
+            Speech.cleanSummary("Sensex rises | markets cheer. Read more at https://example.com/x"),
+        )
+        assertEquals(
+            "Govt clears Budget plan.",
+            Speech.cleanSummary("Govt clears #Budget plan. The post Govt clears budget appeared first on Some Paper."),
+        )
+        assertEquals("Modi’s visit, day two", Speech.clean("“Modi’s visit” — day two"))
+    }
 }

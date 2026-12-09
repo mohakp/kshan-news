@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
@@ -45,30 +46,47 @@ class Narrator(context: Context) {
         private set
 
     /**
-     * Speaks [text] and returns once it has been read out in full. Returns false if the phone
-     * has no voice for it or speaking failed. Cancelling the caller stops the speech.
+     * Speaks [parts] one after another, with a short pause after each, the way a newsreader
+     * pauses between a headline and its story. Returns once all of it has been read out, or
+     * false if the phone has no voice for it or speaking failed. Cancelling the caller stops it.
      */
-    suspend fun say(text: String, marathi: Boolean): Boolean {
+    suspend fun say(parts: List<String>, marathi: Boolean): Boolean {
         if (!ready.await()) {
             problem = "Your phone has no text-to-speech voice. Install Speech Services by Google from the Play Store."
             return false
         }
         if (!useLanguage(marathi)) return false
         problem = null
-        val id = "card-${nextId.incrementAndGet()}"
+        val card = nextId.incrementAndGet()
+        val last = "card-$card-end"
         return suspendCancellableCoroutine { cont ->
-            waiting[id] = { done -> if (cont.isActive) cont.resume(done) }
+            var failed = false
+            parts.indices.forEach { i -> waiting["card-$card-$i"] = { done -> if (!done) failed = true } }
+            waiting[last] = { done -> if (cont.isActive) cont.resume(done && !failed) }
             cont.invokeOnCancellation {
-                waiting.remove(id)
+                parts.indices.forEach { i -> waiting.remove("card-$card-$i") }
+                waiting.remove(last)
                 tts.stop()
             }
-            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
-                waiting.remove(id)
+            var ok = true
+            parts.forEachIndexed { i, part ->
+                val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                ok = ok && tts.speak(part, mode, null, "card-$card-$i") == TextToSpeech.SUCCESS
+                val pause = if (i == 0) HEADLINE_PAUSE_MS else PART_PAUSE_MS
+                val id = if (i == parts.lastIndex) last else "card-$card-$i-pause"
+                ok = ok && tts.playSilentUtterance(pause, TextToSpeech.QUEUE_ADD, id) == TextToSpeech.SUCCESS
+            }
+            if (!ok) {
+                waiting.remove(last)
                 problem = "Couldn't start reading aloud just now."
+                tts.stop()
                 if (cont.isActive) cont.resume(false)
             }
         }
     }
+
+    /** The language the voice is set to now, so it's only changed when a card needs another. */
+    private var language: Locale? = null
 
     private fun useLanguage(marathi: Boolean): Boolean {
         val choices = if (marathi) listOf(Locale.forLanguageTag("mr-IN"), Locale.forLanguageTag("hi-IN"))
@@ -79,12 +97,44 @@ class Narrator(context: Context) {
             else "Your phone has no English voice for reading aloud."
             return false
         }
+        if (usable == language) return true
         tts.language = usable
+        bestVoice(usable)?.let { tts.voice = it }
+        // A touch slower than the engine's default sounds less rushed for news.
+        tts.setSpeechRate(SPEECH_RATE)
+        tts.setPitch(1.0f)
+        language = usable
         return true
+    }
+
+    /**
+     * The most natural voice the phone has for [locale]: the highest quality one that's
+     * installed, preferring one that works offline so it doesn't stall on a weak connection.
+     */
+    private fun bestVoice(locale: Locale): Voice? {
+        val voices = runCatching { tts.voices }.getOrNull().orEmpty()
+        return voices
+            .filter { v ->
+                v.locale.language == locale.language &&
+                    (locale.country.isEmpty() || v.locale.country == locale.country) &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty()
+            }
+            .sortedWith(
+                compareBy<Voice> { it.isNetworkConnectionRequired }
+                    .thenByDescending { it.quality }
+                    .thenBy { it.latency }
+            )
+            .firstOrNull()
     }
 
     fun stop() {
         tts.stop()
+    }
+
+    private companion object {
+        const val HEADLINE_PAUSE_MS = 450L
+        const val PART_PAUSE_MS = 250L
+        const val SPEECH_RATE = 0.95f
     }
 
     fun shutdown() {

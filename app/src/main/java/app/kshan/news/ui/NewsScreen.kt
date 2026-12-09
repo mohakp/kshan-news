@@ -378,16 +378,20 @@ private fun StoryPager(
     val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
 
     // Listen mode: read the card on screen, then move to the next. A swipe starts the new card.
-    val page = pagerState.currentPage
-    val onCard = articles.getOrNull(page)
-    LaunchedEffect(listen.on, page, onCard?.id) {
+    // It follows the page the pager has settled on, not the one it's passing: the current page
+    // changes halfway through the move to the next card, and restarting then would stop the
+    // move there, leaving two half cards on screen.
+    val onCard = articles.getOrNull(pagerState.currentPage)
+    val page = pagerState.settledPage
+    val reading = articles.getOrNull(page)
+    LaunchedEffect(listen.on, page, reading?.id) {
         if (!listen.on) return@LaunchedEffect
-        if (onCard == null) {
+        if (reading == null) {
             listen.onChange(false)
             return@LaunchedEffect
         }
         val narrator = listen.narrator()
-        if (!narrator.say(Speech.forCard(onCard), Speech.isMarathi(onCard.title))) {
+        if (!narrator.say(Speech.parts(reading), Speech.isMarathi(reading.title))) {
             narrator.problem?.let(listen.onProblem)
             listen.onChange(false)
             return@LaunchedEffect
@@ -472,7 +476,7 @@ private class Listen(
 )
 
 /** A short pause between cards, so one story doesn't run into the next. */
-private const val LISTEN_GAP_MS = 600L
+private const val LISTEN_GAP_MS = 300L
 
 /** "Listen" over the picture; while reading aloud it becomes "Stop". */
 @OptIn(ExperimentalMaterial3Api::class)
