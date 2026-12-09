@@ -60,9 +60,12 @@ import app.kshan.news.data.ALL_SOURCES
 import app.kshan.news.data.Speech
 import android.widget.Toast
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
@@ -134,7 +137,12 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
 
     // Listen mode: the phone reads each card aloud and moves on to the next.
     var listening by rememberSaveable { mutableStateOf(false) }
-    val narrator = remember { lazy { Narrator(context) } }
+    val settings = remember { app.kshan.news.data.Settings(context) }
+    val narrator = remember { lazy { Narrator(context) { marathi -> settings.voice(marathi) } } }
+    var showVoices by rememberSaveable { mutableStateOf(false) }
+    if (showVoices) {
+        VoiceDialog(narrator = narrator.value, settings = settings, onClose = { showVoices = false })
+    }
     DisposableEffect(Unit) {
         onDispose { if (narrator.isInitialized()) narrator.value.shutdown() }
     }
@@ -149,6 +157,11 @@ fun NewsScreen(viewModel: NewsViewModel = viewModel()) {
         narrator = { narrator.value },
         onChange = { listening = it },
         onProblem = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+        onVoice = {
+            // Samples would talk over the card being read, so reading stops while picking.
+            listening = false
+            showVoices = true
+        },
     )
 
     // While the app is on screen, check quietly for newer stories every few minutes.
@@ -456,13 +469,16 @@ private fun StoryPager(
                 .padding(top = 12.dp),
         )
         if (onCard != null || listen.on) {
-            ListenButton(
-                on = listen.on,
-                onClick = { listen.onChange(!listen.on) },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 12.dp),
-            )
+            ) {
+                VoiceButton(onClick = listen.onVoice)
+                Spacer(Modifier.width(8.dp))
+                ListenButton(on = listen.on, onClick = { listen.onChange(!listen.on) })
+            }
         }
     }
 }
@@ -473,10 +489,115 @@ private class Listen(
     val narrator: () -> Narrator,
     val onChange: (Boolean) -> Unit,
     val onProblem: (String) -> Unit,
+    val onVoice: () -> Unit,
 )
 
 /** A short pause between cards, so one story doesn't run into the next. */
 private const val LISTEN_GAP_MS = 300L
+
+/** "Voice", beside Listen: opens the voice picker. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        color = Color.Black.copy(alpha = 0.55f),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Text(
+            text = "Voice",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/**
+ * Lets the reader pick the voice for English cards and for Marathi cards. Tapping a voice
+ * picks it and reads a short sample, since phones don't say which voices are male or female.
+ */
+@Composable
+private fun VoiceDialog(narrator: Narrator, settings: app.kshan.news.data.Settings, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val english by produceState<List<Narrator.Choice>?>(null) { value = narrator.choices(marathi = false) }
+    val marathi by produceState<List<Narrator.Choice>?>(null) { value = narrator.choices(marathi = true) }
+    var chosenEnglish by remember { mutableStateOf(settings.voice(false)) }
+    var chosenMarathi by remember { mutableStateOf(settings.voice(true)) }
+    var sampling by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    DisposableEffect(Unit) { onDispose { narrator.stop() } }
+
+    fun pick(isMarathi: Boolean, name: String?) {
+        settings.setVoice(isMarathi, name)
+        if (isMarathi) chosenMarathi = name else chosenEnglish = name
+        sampling?.cancel()
+        sampling = scope.launch { narrator.sample(isMarathi) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+        title = { Text("Voice") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                item {
+                    Text(
+                        "Tap a voice to hear it. Most phones don't say which voices are male or female, so pick by ear. " +
+                            "More voices: phone Settings, Text-to-speech, Install voice data.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                voiceSection("English", english, chosenEnglish) { pick(false, it) }
+                voiceSection("मराठी", marathi, chosenMarathi) { pick(true, it) }
+            }
+        },
+    )
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.voiceSection(
+    title: String,
+    choices: List<Narrator.Choice>?,
+    chosen: String?,
+    onPick: (String?) -> Unit,
+) {
+    item {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+        )
+    }
+    when {
+        choices == null -> item { Text("Loading voices\u2026", style = MaterialTheme.typography.bodyMedium) }
+        choices.isEmpty() -> item {
+            Text("No voices for this language on your phone.", style = MaterialTheme.typography.bodyMedium)
+        }
+        else -> {
+            // A voice chosen earlier that's gone now counts as automatic.
+            val current = chosen?.takeIf { name -> choices.any { it.name == name } }
+            item { VoiceRow("Automatic (most natural)", current == null) { onPick(null) } }
+            items(choices, key = { title + it.name }) { choice ->
+                VoiceRow(choice.label, current == choice.name) { onPick(choice.name) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
 
 /** "Listen" over the picture; while reading aloud it becomes "Stop". */
 @OptIn(ExperimentalMaterial3Api::class)

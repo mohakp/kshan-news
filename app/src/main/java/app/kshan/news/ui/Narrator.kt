@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import app.kshan.news.data.VoiceNames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
@@ -16,7 +17,7 @@ import kotlin.coroutines.resume
  * Reads cards aloud with the phone's own text-to-speech voice. Nothing leaves the phone
  * beyond what the phone's speech engine itself does.
  */
-class Narrator(context: Context) {
+class Narrator(context: Context, private val chosenVoice: (marathi: Boolean) -> String?) {
 
     private val ready = CompletableDeferred<Boolean>()
     private val waiting = ConcurrentHashMap<String, (Boolean) -> Unit>()
@@ -85,46 +86,74 @@ class Narrator(context: Context) {
         }
     }
 
-    /** The language the voice is set to now, so it's only changed when a card needs another. */
-    private var language: Locale? = null
+    /** The voice set now, by name, so it's only changed when a card needs another. */
+    private var applied: String? = null
 
-    private fun useLanguage(marathi: Boolean): Boolean {
+    private fun locale(marathi: Boolean): Locale? {
         val choices = if (marathi) listOf(Locale.forLanguageTag("mr-IN"), Locale.forLanguageTag("hi-IN"))
         else listOf(Locale.forLanguageTag("en-IN"), Locale.UK, Locale.US)
-        val usable = choices.firstOrNull { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
+        return choices.firstOrNull { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
+    }
+
+    private fun useLanguage(marathi: Boolean): Boolean {
+        val usable = locale(marathi)
         if (usable == null) {
             problem = if (marathi) "Your phone has no Marathi voice. Add one in Settings, under text-to-speech."
             else "Your phone has no English voice for reading aloud."
             return false
         }
-        if (usable == language) return true
+        val voices = voicesFor(usable)
+        val voice = chosenVoice(marathi)?.let { name -> voices.firstOrNull { it.name == name } } ?: voices.firstOrNull()
+        val key = voice?.name ?: usable.toLanguageTag()
+        if (key == applied) return true
         tts.language = usable
-        bestVoice(usable)?.let { tts.voice = it }
+        voice?.let { tts.voice = it }
         // A touch slower than the engine's default sounds less rushed for news.
         tts.setSpeechRate(SPEECH_RATE)
         tts.setPitch(1.0f)
-        language = usable
+        applied = key
         return true
     }
 
     /**
-     * The most natural voice the phone has for [locale]: the highest quality one that's
-     * installed, preferring one that works offline so it doesn't stall on a weak connection.
+     * The phone's voices for [locale], the most natural first: installed ones that work
+     * offline, so reading doesn't stall on a weak connection, then by quality.
      */
-    private fun bestVoice(locale: Locale): Voice? {
+    private fun voicesFor(locale: Locale): List<Voice> {
         val voices = runCatching { tts.voices }.getOrNull().orEmpty()
-        return voices
-            .filter { v ->
-                v.locale.language == locale.language &&
-                    (locale.country.isEmpty() || v.locale.country == locale.country) &&
-                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty()
-            }
+        val sameLanguage = voices.filter { v ->
+            v.locale.language == locale.language &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty()
+        }
+        // Prefer the country's own voices (Indian English), but use any of the language's if none.
+        val local = sameLanguage.filter { locale.country.isEmpty() || it.locale.country == locale.country }
+        return local.ifEmpty { sameLanguage }
             .sortedWith(
                 compareBy<Voice> { it.isNetworkConnectionRequired }
                     .thenByDescending { it.quality }
                     .thenBy { it.latency }
+                    .thenBy { it.name }
             )
-            .firstOrNull()
+    }
+
+    /** One voice the reader can pick in the voice picker. */
+    data class Choice(val name: String, val label: String)
+
+    /** The voices the reader can pick for English or Marathi cards, the most natural first. */
+    suspend fun choices(marathi: Boolean): List<Choice> {
+        if (!ready.await()) return emptyList()
+        val usable = locale(marathi) ?: return emptyList()
+        return voicesFor(usable).mapIndexed { i, v ->
+            Choice(v.name, VoiceNames.label(i, v.name, v.isNetworkConnectionRequired))
+        }
+    }
+
+    /** Reads a short sample in the voice now chosen for [marathi], so the reader can hear it. */
+    suspend fun sample(marathi: Boolean): Boolean {
+        applied = null
+        val text = if (marathi) "क्षण तुमच्यासाठी आजच्या बातम्या अशा प्रकारे वाचेल."
+        else "This is how Kshan will read today's news to you."
+        return say(listOf(text), marathi)
     }
 
     fun stop() {

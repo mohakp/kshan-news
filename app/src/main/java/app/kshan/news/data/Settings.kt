@@ -56,7 +56,17 @@ class Settings(context: Context) {
         get() = prefs.getStringSet(KEY_HIDDEN, null)?.toSet().orEmpty()
         set(value) = prefs.edit { putStringSet(KEY_HIDDEN, value.toSet()) }
 
+    /** The listen-mode voice the reader chose, by its name, or null for the best one available. */
+    fun voice(marathi: Boolean): String? = prefs.getString(if (marathi) KEY_VOICE_MR else KEY_VOICE_EN, null)
+
+    fun setVoice(marathi: Boolean, name: String?) = prefs.edit {
+        val key = if (marathi) KEY_VOICE_MR else KEY_VOICE_EN
+        if (name == null) remove(key) else putString(key, name)
+    }
+
     private companion object {
+        const val KEY_VOICE_EN = "voice_en"
+        const val KEY_VOICE_MR = "voice_mr"
         const val KEY_HIDDEN = "hidden_sources"
         const val KEY_CITY = "city"
         const val KEY_CITY_FROM = "city_from"
